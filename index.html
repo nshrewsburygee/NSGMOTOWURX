@@ -226,11 +226,9 @@
       <button class="gbtn" onclick="Gate.google()">Continue with Google</button>
       <div class="gor">or use email</div>
       <input id="gEmail" type="email" placeholder="Email" autocomplete="email">
-      <input id="gPass" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')Gate.pass('passSignIn')">
-      <button onclick="Gate.pass('passSignIn')">Sign in</button>
-      <button class="sec" onclick="Gate.pass('passCreate')">Create account</button>
-      <button id="gFinish" hidden onclick="Gate.finish()">Finish signing in with link</button>
-      <div class="glinks"><a onclick="Gate.forgot()">Forgot password?</a> &middot; <a onclick="Gate.mail()">Email me a sign-in link</a></div>
+      <input id="gPass" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')Gate.pass()">
+      <button onclick="Gate.pass()">Sign in</button>
+      <div class="glinks"><a onclick="Gate.forgot()">Forgot password?</a></div>
       <button id="gSkip" class="sec" hidden onclick="Gate.hide()">Continue offline</button>
     </div>
   </div>
@@ -317,12 +315,10 @@
       <div class="hint" style="margin:8px 0 2px">or use email</div>
       <label>Your email</label>
       <input id="syncEmail" type="email" placeholder="you@example.com" autocomplete="email">
-      <label>Password (6+ characters)</label>
+      <label>Password</label>
       <input id="syncPass" type="password" placeholder="Password" autocomplete="current-password">
       <button class="full" style="margin-top:8px" onclick="Sync.passSignIn()">Sign in with password</button>
-      <button class="sec full" onclick="Sync.passCreate()">Create account with this email and password</button>
       <button class="sec full" onclick="Sync.passReset()">Forgot password? Email me a reset link</button>
-      <button class="sec full" onclick="Sync.sendLink()">✉ Send sign-in link instead (no password)</button>
       <button class="sec full" onclick="Sync.syncNow()">🔄 Sync now</button>
       <button class="sec full" onclick="Sync.signOut()">Sign out of this device</button>
       <details>
@@ -513,7 +509,6 @@ const Gate={
   hide(){$('authGate').classList.add('gone');document.body.classList.remove('locked');clearTimeout(this.t);$('gPass').value='';},
   show(){
     const g=$('authGate');g.classList.remove('gone');g.dataset.s='in';document.body.classList.add('locked');clearTimeout(this.t);
-    if(!$('gEmail').value)$('gEmail').value=localStorage.getItem('emailForSignIn')||'';
     $('gSkip').hidden=!(localStorage.getItem('wasSignedIn')==='1'&&navigator.onLine===false);
     try{if(typeof toggleDrawer==='function')toggleDrawer(false);}catch{}
   },
@@ -522,14 +517,11 @@ const Gate={
     if(/^Not signed in/.test(t))t='Sign in to continue.';
     m.textContent=t;m.className=kind==='err'?'err':'';
   },
-  link(){$('gFinish').hidden=false;$('authGate').dataset.s='in';$('gateMsg').textContent='Enter the email address this sign-in link was sent to, then tap Finish.';},
   skipOption(){$('authGate').dataset.s='in';$('gSkip').hidden=false;},
   fail(){$('authGate').dataset.s='in';$('gSkip').hidden=localStorage.getItem('wasSignedIn')!=='1';},
   google(){Sync.googleSignIn();},
-  pass(fn){$('syncEmail').value=$('gEmail').value.trim();$('syncPass').value=$('gPass').value;Sync[fn]();},
-  forgot(){$('syncEmail').value=$('gEmail').value.trim();Sync.passReset();},
-  mail(){$('syncEmail').value=$('gEmail').value.trim();Sync.sendLink();},
-  finish(){Sync.finishLink($('gEmail').value.trim());}
+  pass(){$('syncEmail').value=$('gEmail').value.trim();$('syncPass').value=$('gPass').value;Sync.passSignIn();},
+  forgot(){$('syncEmail').value=$('gEmail').value.trim();Sync.passReset();}
 };
 Gate.t=setTimeout(()=>{const g=$('authGate');if(g&&g.dataset.s==='loading'){g.dataset.s='in';$('gSkip').hidden=localStorage.getItem('wasSignedIn')!=='1';$('gateMsg').textContent='Taking longer than expected. You can try signing in now.';}},10000);
 const Sync={
@@ -550,9 +542,8 @@ const Sync={
     else if(/unauthorized-domain/.test(code))t='This web address is not authorized. Add it under Firebase Authentication > Settings > Authorized domains.';
     else if(/operation-not-allowed/.test(code))t='This sign-in method is not enabled. In Firebase Authentication > Sign-in method, turn on Google and Email/Password.';
     else if(/invalid-api-key|api-key/.test(code))t='The Firebase API key looks wrong. Re-paste your connection settings.';
-    else if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(code))t='Wrong email or password. If you have no account yet, tap "Create account", or use Google.';
-    else if(/email-already-in-use/.test(code))t='That email already has an account. Tap "Sign in" or use Google.';
-    else if(/weak-password/.test(code))t='Password is too short. Use at least 6 characters.';
+    else if(/admin-restricted/.test(code))t='This account has not been set up for this app. Ask the owner to add you.';
+    else if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(code))t='Wrong email or password, or this account has not been set up. Try Google, or ask the owner.';
     else if(/account-exists-with-different-credential/.test(code))t='That email is already registered another way. Try the other sign-in option.';
     else if(/invalid-action-code|expired-action-code/.test(code))t='That sign-in link is invalid or expired. Send a new one.';
     if(t!==this.lastErr){console.warn(e);this.lastErr=t;}
@@ -665,14 +656,6 @@ const Sync={
       const app=A.initializeApp(this.cfg);this.auth=Au.getAuth(app);
       try{this.db=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})});}
       catch{this.db=Fs.getFirestore(app);}
-      if(Au.isSignInWithEmailLink(this.auth,location.href)){
-        let email=localStorage.getItem('emailForSignIn');
-        if(!email){this.pendingLink=true;Gate.link();}
-        if(email){
-          try{await Au.signInWithEmailLink(this.auth,email.trim(),location.href);localStorage.removeItem('emailForSignIn');history.replaceState(null,'',location.pathname);}
-          catch(e){this.err(e);}
-        }
-      }
       try{await Au.getRedirectResult(this.auth);}catch(e){this.err(e);}
       Au.onAuthStateChanged(this.auth,u=>this.authChanged(u),e=>this.err(e));
     }catch(e){this.err(e);Gate.fail();}
@@ -723,18 +706,11 @@ const Sync={
     return {email,pw};
   },
   async passSignIn(){const c=await this.passCreds();if(!c)return;try{await this.F.signInWithEmailAndPassword(this.auth,c.email,c.pw);$('syncPass').value='';}catch(e){this.err(e);}},
-  async passCreate(){const c=await this.passCreds();if(!c)return;try{await this.F.createUserWithEmailAndPassword(this.auth,c.email,c.pw);$('syncPass').value='';}catch(e){this.err(e);}},
   async passReset(){
     const email=$('syncEmail').value.trim();
     if(!email){alert('Enter your email first.');return;}
     await this.initP;if(!this.auth)return;
     try{await this.F.sendPasswordResetEmail(this.auth,email);this.say('Password reset email sent to '+email+'. Check spam if it does not arrive.','out');}catch(e){this.err(e);}
-  },
-  async finishLink(email){
-    if(!email){alert('Enter the email address the link was sent to.');return;}
-    await this.initP;if(!this.auth)return;
-    try{await this.F.signInWithEmailLink(this.auth,email,location.href);localStorage.removeItem('emailForSignIn');history.replaceState(null,'',location.pathname);this.pendingLink=false;}
-    catch(e){this.err(e);}
   },
   async signOut(){if(this.auth&&this.F){try{await this.F.signOut(this.auth);}catch(e){this.err(e);}}},
   saveConfig(){
@@ -851,7 +827,7 @@ function renderCustVehicles(auto){
   const sel=document.createElement('select');
   const o0=document.createElement('option');o0.value='';o0.textContent='Choose a vehicle…';sel.appendChild(o0);
   list.forEach((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(v.ymm||'Vehicle')+' · '+(v.plate||v.vin);sel.appendChild(o);});
-  sel.onchange=()=>{if(sel.value!=='')pickVeh(list[+sel.value]);};
+  sel.onchange=()=>{if(sel.value==='')return;const v=list[+sel.value];sel.value='';pickVeh(v);};
   box.appendChild(sel);
   if(auto&&list.length===1&&!$('vPlate').value.trim()&&!$('vVin').value.trim()&&!$('vYMM').value.trim())pickVeh(list[0]);
 }
@@ -945,7 +921,7 @@ function clearCustomer(){
 function clearVehicle(){
   ['vPlate','vVin','vYMM'].forEach(f=>{$(f).value='';delete $(f).dataset.auto;});
   vinMsg('');$('vehOwners').textContent='';
-  refreshVehLists();autosave();
+  refreshVehLists();renderCustVehicles(false);autosave();
 }
 addClear('cName','Clear customer details',clearCustomer);
 addClear('vPlate','Clear vehicle details',clearVehicle);
