@@ -107,7 +107,13 @@
   #catDlg .seg,#dataDlg .seg{max-width:340px;margin:10px 0}
   #catDlg td input,#dataDlg td input{padding:4px}
   #catDlg .newrow td{background:#f1f9fb}
+  .pickrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;font-size:13px;color:#555}
+  .pickrow:empty{display:none}
+  .pickrow select{padding:6px 8px;font-size:14px;max-width:100%;min-width:200px}
+  .ownrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
+  .ownrow button{padding:2px 8px;font-size:12px}
   @media(max-width:640px){
+    .pickrow select{flex:1 1 100%;min-height:46px;font-size:16px}
     #dataDlg{width:100%;max-width:100%!important;height:100%;max-height:100%!important;margin:0;border-radius:0;padding:12px 12px 28px;box-sizing:border-box;overflow-y:auto}
     #dataDlg>div:first-child{position:sticky;top:-12px;z-index:3;background:#fff;padding:10px 0;margin-top:-12px;border-bottom:1px solid #d5dae1}
     #dataDlg>div:first-child button{min-height:46px;padding:0 18px;font-size:15px}
@@ -125,6 +131,7 @@
     #dataDlg td input{width:100%;font-size:16px;min-height:46px;padding:8px 10px}
     #dataDlg td select{width:100%;font-size:16px;min-height:46px}
     #dataDlg td button{min-height:46px;font-size:15px}
+    #dataDlg td .ownrow button{min-height:36px;font-size:13px}
     #dataDlg td button.del{width:100%;font-size:0;margin-top:6px}
     #dataDlg td button.del::after{content:'Delete';font-size:15px}
     #dataDlg td[colspan]{padding:14px 0}
@@ -304,7 +311,7 @@
       <div><label>Billing address</label><input id="cAddr"></div>
     </div>
     <div class="vinmsg noprint" id="custMsg"></div>
-    <div class="chips noprint" id="vehOwners"></div>
+    <div class="pickrow noprint" id="vehOwners"></div>
     <datalist id="custList"></datalist>
     <datalist id="partList"></datalist>
     <datalist id="partNoList"></datalist>
@@ -313,7 +320,7 @@
     <datalist id="vinList"></datalist>
 
     <h3 data-k="secV">Vehicle</h3>
-    <div class="chips noprint" id="custVehs"></div>
+    <div class="pickrow noprint" id="custVehs"></div>
     <div class="grid3" id="vehGrid">
       <div class="fP"><label data-k="v3">Plate</label><input id="vPlate" data-ph="ph3" list="plateList" autocomplete="off"></div>
       <div class="fV"><label data-k="v2">VIN</label><input id="vVin" data-ph="ph2" list="vinList" autocomplete="off"><div class="vinmsg noprint" id="vinMsg"></div></div>
@@ -749,10 +756,11 @@ function renderCustVehicles(auto){
   if(mode!=='vehicle')return;
   const list=custVehicles($('cName').value);if(!list.length)return;
   const lab=document.createElement('span');lab.textContent='Vehicles on file for '+$('cName').value.trim()+':';box.appendChild(lab);
-  list.forEach(v=>{
-    const b=document.createElement('button');b.type='button';b.className='chip';
-    b.textContent=(v.ymm||'Vehicle')+' · '+(v.plate||v.vin);b.onclick=()=>pickVeh(v);box.appendChild(b);
-  });
+  const sel=document.createElement('select');
+  const o0=document.createElement('option');o0.value='';o0.textContent='Choose a vehicle…';sel.appendChild(o0);
+  list.forEach((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(v.ymm||'Vehicle')+' · '+(v.plate||v.vin);sel.appendChild(o);});
+  sel.onchange=()=>{if(sel.value!=='')pickVeh(list[+sel.value]);};
+  box.appendChild(sel);
   if(auto&&list.length===1&&!$('vPlate').value.trim()&&!$('vVin').value.trim()&&!$('vYMM').value.trim())pickVeh(list[0]);
 }
 function vinMsg(t){$('vinMsg').textContent=t||'';}
@@ -807,7 +815,11 @@ function ownerLookup(){
   if(!v||!v.owners.length)return;
   if(v.owners.length===1){fillOwner(v.owners[0]);vinMsg('Customer filled from this vehicle');return;}
   const lab=document.createElement('span');lab.textContent='Customers on file for this vehicle:';box.appendChild(lab);
-  v.owners.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=o;b.onclick=()=>fillOwner(o);box.appendChild(b);});
+  const sel=document.createElement('select');
+  const o0=document.createElement('option');o0.value='';o0.textContent='Choose a customer…';sel.appendChild(o0);
+  v.owners.forEach(o=>{const op=document.createElement('option');op.value=o;op.textContent=o;sel.appendChild(op);});
+  sel.onchange=()=>{if(sel.value)fillOwner(sel.value);};
+  box.appendChild(sel);
 }
 ['vPlate','vVin'].forEach(id=>$(id).addEventListener('change',ownerLookup));
 $('cName').addEventListener('input',()=>{if($('cName').value.trim())$('vehOwners').textContent='';});
@@ -1171,16 +1183,14 @@ function ownerCell(initial){
   const draw=()=>{
     box.textContent='';
     owners.forEach(o=>{
-      const c=document.createElement('span');
-      c.style.cssText='display:inline-flex;align-items:center;gap:4px;background:#e0f2f7;border:1px solid #0891b2;border-radius:12px;padding:1px 4px 1px 8px;margin:0 4px 4px 0;font-size:12px';
-      c.appendChild(document.createTextNode(o));
-      const x=document.createElement('button');x.type='button';x.textContent='×';x.title='Remove '+o;
-      x.style.cssText='background:transparent;border:0;padding:0 4px;cursor:pointer;font-size:14px;color:#333';
+      const row=document.createElement('div');row.className='ownrow';
+      const nm_=document.createElement('span');nm_.textContent=o;row.appendChild(nm_);
+      const x=document.createElement('button');x.type='button';x.className='sec';x.textContent='Remove';x.title='Remove '+o;
       x.onclick=()=>{owners=owners.filter(z=>z!==o);draw();box.dispatchEvent(new Event('change'));};
-      c.appendChild(x);box.appendChild(c);
+      row.appendChild(x);box.appendChild(row);
     });
-    const sel=document.createElement('select');sel.style.cssText='font-size:12px;padding:3px;max-width:100%';
-    const first=document.createElement('option');first.value='';first.textContent='+ Add customer…';sel.appendChild(first);
+    const sel=document.createElement('select');sel.style.cssText='max-width:100%;padding:4px';
+    const first=document.createElement('option');first.value='';first.textContent=owners.length?'Add another owner…':'Choose owner…';sel.appendChild(first);
     Object.keys(LS.get('customers',{})).sort((a,b)=>a.localeCompare(b)).filter(k=>!owners.some(o=>nm(o)===nm(k))).forEach(k=>{
       const o=document.createElement('option');o.value=k;o.textContent=k;sel.appendChild(o);});
     const nw=document.createElement('option');nw.value='__new__';nw.textContent='➕ New customer…';sel.appendChild(nw);
