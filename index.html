@@ -107,6 +107,28 @@
   #catDlg .seg,#dataDlg .seg{max-width:340px;margin:10px 0}
   #catDlg td input,#dataDlg td input{padding:4px}
   #catDlg .newrow td{background:#f1f9fb}
+  @media(max-width:640px){
+    #dataDlg{width:100%;max-width:100%!important;height:100%;max-height:100%!important;margin:0;border-radius:0;padding:12px 12px 28px;box-sizing:border-box;overflow-y:auto}
+    #dataDlg>div:first-child{position:sticky;top:-12px;z-index:3;background:#fff;padding:10px 0;margin-top:-12px;border-bottom:1px solid #d5dae1}
+    #dataDlg>div:first-child button{min-height:46px;padding:0 18px;font-size:15px}
+    #dataDlg .seg{max-width:none;display:flex}
+    #dataDlg .seg button{flex:1;min-height:46px;font-size:15px}
+    #dataDlg #dataSearch{font-size:16px;min-height:46px}
+    #dataDlg>div[style*="max-height"]{max-height:none!important;overflow:visible!important}
+    #dataDlg table,#dataDlg tbody,#dataDlg tr,#dataDlg td{display:block;width:100%;box-sizing:border-box}
+    #dataDlg thead{display:none}
+    #dataDlg tr{border:1px solid #cfd6de;border-radius:10px;margin:0 0 14px;padding:10px 12px;background:#fff;box-shadow:0 1px 3px #0001}
+    #dataDlg tr.newrow{background:#eef8fb;border-color:#22c3e6}
+    #dataDlg tr.newrow::before{content:'\2795  Add new';display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+    #dataDlg td{border:0;padding:5px 0;background:transparent!important}
+    #dataDlg td[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#555;margin-bottom:3px}
+    #dataDlg td input{width:100%;font-size:16px;min-height:46px;padding:8px 10px}
+    #dataDlg td select{width:100%;font-size:16px;min-height:46px}
+    #dataDlg td button{min-height:46px;font-size:15px}
+    #dataDlg td button.del{width:100%;font-size:0;margin-top:6px}
+    #dataDlg td button.del::after{content:'Delete';font-size:15px}
+    #dataDlg td[colspan]{padding:14px 0}
+  }
   #catDlg.lab .pnCol{display:none}
   #pdfBusy{position:fixed;inset:0;background:#000a;color:#fff;display:none;align-items:center;justify-content:center;font-size:18px;z-index:200}
   @media(max-width:640px){.grid,.grid3,.meta{grid-template-columns:1fr}.banner{flex-direction:column;align-items:flex-start;gap:10px}.brand input{width:100%}}
@@ -240,6 +262,14 @@
         <button class="sec full" onclick="Sync.disconnect()">Disconnect &amp; turn sync off</button>
       </details>
       <p class="hint">Signing in with the emailed link works on https web addresses, not on a file opened from your computer.</p>
+    </section>
+    <section id="aiSec">
+      <h4>VIN scan (Google AI)</h4>
+      <label class="chk"><input type="checkbox" id="aiScan" checked> Use Google AI to read VINs</label>
+      <div class="hint">Only the part of the photo you box is sent to Google's Gemini (free tier). If it fails, the built-in reader is used instead.</div>
+      <label>App Check site key (reCAPTCHA Enterprise)</label>
+      <input id="appCheckKey" placeholder="Paste site key" autocomplete="off">
+      <div class="hint">Firebase now enforces App Check for AI features, so the AI scan needs this key. Leave it blank only if you turned enforcement off in Firebase.</div>
     </section>
   </div>
 </aside>
@@ -792,7 +822,7 @@ function mobCollapse(){document.querySelectorAll('#drawer section').forEach((sec
 mobCollapse();
 if(mobMQ.addEventListener)mobMQ.addEventListener('change',mobCollapse);
 
-/* ---------- VIN scan (crop box, barcode, printed text, any rotation) ---------- */
+/* ---------- VIN scan (Google AI, crop box, built-in reader fallback) ---------- */
 const VIN_TR={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
 function vinCheckOk(v){
   if(!VIN_RE.test(v))return false;
@@ -847,6 +877,65 @@ function loadScript(src){return new Promise((res,rej)=>{if(window.Tesseract)retu
 const TESS_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 const VIN_CHARS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
+/* ----- Google AI (Gemini via Firebase AI Logic, free tier models) ----- */
+const AI_MODELS=['gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite'];
+const AI_PROMPT='This image shows a vehicle identification number (VIN) on a plate, label, sticker or windshield. Read the 17-character VIN exactly. VINs use digits and capital letters but never the letters I, O or Q. Reply with only the 17 characters, no spaces and no other text. If you cannot see a VIN, reply NONE.';
+let aiModel=null,aiModelName='';
+async function aiGetModel(name){
+  if(aiModel&&aiModelName===name)return aiModel;
+  if(!Sync.cfg)throw new Error('Firebase connection settings are missing.');
+  const b='https://www.gstatic.com/firebasejs/13.4.0/';
+  const [A,AI]=await Promise.all([import(b+'firebase-app.js'),import(b+'firebase-ai.js')]);
+  const app=A.getApps().length?A.getApp():A.initializeApp(Sync.cfg);
+  const key=(localStorage.getItem('appCheckKey')||'').trim();
+  if(key&&!window.__acInit){
+    try{const AC=await import(b+'firebase-app-check.js');AC.initializeAppCheck(app,{provider:new AC.ReCaptchaEnterpriseProvider(key),isTokenAutoRefreshEnabled:true});window.__acInit=true;}
+    catch(e){if(/already/i.test(String((e&&e.message)||e)))window.__acInit=true;else console.warn(e);}
+  }
+  const ai=AI.getAI(app,{backend:new AI.GoogleAIBackend()});
+  aiModel=AI.getGenerativeModel(ai,{model:name,generationConfig:{temperature:0}});
+  aiModelName=name;return aiModel;
+}
+async function aiImagePart(file,rc){
+  const bmp=await createImageBitmap(file);
+  let r=rc?{x:rc.x,y:rc.y,w:rc.w,h:rc.h}:{x:0,y:0,w:bmp.width,h:bmp.height};
+  if(rc){const mx=r.w*0.08,my=r.h*0.2;r={x:Math.max(0,r.x-mx),y:Math.max(0,r.y-my),w:0,h:0,x2:Math.min(bmp.width,rc.x+rc.w+mx),y2:Math.min(bmp.height,rc.y+rc.h+my)};r.w=r.x2-r.x;r.h=r.y2-r.y;}
+  const long=Math.max(r.w,r.h),sc=long<1000?Math.min(3,1000/long):Math.min(1,1800/long);
+  const cv=document.createElement('canvas');cv.width=Math.round(r.w*sc);cv.height=Math.round(r.h*sc);
+  cv.getContext('2d').drawImage(bmp,r.x,r.y,r.w,r.h,0,0,cv.width,cv.height);
+  const data=cv.toDataURL('image/jpeg',0.92).split(',')[1];
+  return {type:'inlineData',inlineData:{data,mimeType:'image/jpeg'}};
+}
+async function scanVinAI(file,rc,say){
+  say('Asking Google AI to read the VIN…');
+  const part=await aiImagePart(file,rc);
+  let lastErr=null;
+  for(const name of AI_MODELS){
+    try{
+      const model=await aiGetModel(name);
+      const res=await model.generateContent([AI_PROMPT,part]);
+      const txt=String(res.response.text()||'').toUpperCase();
+      let vin='';
+      for(const line of txt.split(/[\r\n]+/)){const l=line.replace(/[^A-Z0-9]/g,'');if(/^[A-HJ-NPR-Z0-9]{17}$/.test(l)){vin=l;break;}}
+      if(!vin){const m=txt.replace(/[^A-Z0-9]/g,'').match(/[A-HJ-NPR-Z0-9]{17}/);if(m&&!/NONE/.test(txt))vin=m[0];}
+      return vin?{vin,how:'ai'}:null;
+    }catch(e){
+      lastErr=e;
+      const m=String((e&&(e.code||''))+' '+(e&&e.message||e));
+      if(!/not.?found|404|no longer available|deprecated|shut/i.test(m))break;
+      aiModel=null;
+    }
+  }
+  throw lastErr||new Error('AI failed');
+}
+function aiMsg(e){
+  const m=String((e&&(e.code||''))+' '+((e&&e.message)||e));
+  if(/app.?check|403|permission|forbidden|api.?not.?enabled|has not been used/i.test(m))return 'Google AI refused the request. Turn on Firebase AI Logic, then add your App Check site key in Settings.';
+  if(/429|quota|resource.?exhaust|rate/i.test(m))return 'The free Google AI limit was reached for now.';
+  if(/network|fetch|failed to load|offline/i.test(m))return 'Could not reach Google AI.';
+  return 'Google AI could not be used.';
+}
+
 function cropDialog(file){
   return new Promise(async res=>{
     let bmp;try{bmp=await createImageBitmap(file);}catch{res(null);return;}
@@ -885,7 +974,7 @@ function cropDialog(file){
 }
 async function scanVinCrop(file,rc,say){
   let bmp;try{bmp=await createImageBitmap(file);}catch{say('Could not open that photo.');return null;}
-  say('Reading the selected area…');
+  say('Reading the selected area with the built-in reader…');
   const long=Math.max(rc.w,rc.h),sc=Math.min(5,Math.max(1,1800/long));
   const w=Math.round(rc.w*sc),h=Math.round(rc.h*sc),pad=Math.round(Math.min(w,h)*0.25)+12;
   const tiny=document.createElement('canvas');tiny.width=tiny.height=1;
@@ -979,10 +1068,17 @@ vinFile.addEventListener('change',async()=>{
   const ch=await cropDialog(f);
   if(!ch){say('');return;}
   say('Reading photo…');
-  const r=ch.auto?await scanVinFile(f,say):await scanVinCrop(f,ch.rect,say);
-  if(!r||!r.vin){say("Couldn't read a VIN. Draw the box tighter around just the VIN characters, or retake the photo closer with less glare, or type it in.");return;}
+  let r=null,aiNote='';
+  if(localStorage.getItem('aiScan')!=='0'&&navigator.onLine!==false){
+    try{r=await scanVinAI(f,ch.auto?null:ch.rect,say);if(!r)aiNote='Google AI could not see a VIN there.';}
+    catch(e){console.warn(e);aiNote=aiMsg(e);}
+    if(!r)say(aiNote+' Trying the built-in reader…');
+  }
+  if(!r)r=ch.auto?await scanVinFile(f,say):await scanVinCrop(f,ch.rect,say);
+  if(!r||!r.vin){say((aiNote?aiNote+' ':'')+"Couldn't read a VIN. Draw the box tighter around just the VIN characters, or retake the photo closer with less glare, or type it in.");return;}
   el.value=r.vin;el.dataset.auto='';
-  say((r.how==='barcode'?'VIN read from barcode':'VIN read from text')+'. You can edit it.');
+  const how=r.how==='ai'?'VIN read by Google AI':r.how==='barcode'?'VIN read from barcode':'VIN read by the built-in reader';
+  say(how+'. You can edit it.'+(aiNote&&r.how!=='ai'?' ('+aiNote+')':''));
   el.dispatchEvent(new Event('change'));
   if(!vinCheckOk(r.vin))alert('VIN read as '+r.vin+', but its check digit does not match, so a character may be misread. Please compare it with the vehicle and correct it if needed.');
 });
@@ -992,6 +1088,10 @@ function scanBtn(el,say){
   b.onclick=()=>{vinTarget=el;vinSay=say;vinFile.click();};return b;
 }
 $('vVin').insertAdjacentElement('afterend',scanBtn($('vVin'),vinMsg));
+$('aiScan').checked=localStorage.getItem('aiScan')!=='0';
+$('aiScan').addEventListener('change',()=>localStorage.setItem('aiScan',$('aiScan').checked?'1':'0'));
+$('appCheckKey').value=localStorage.getItem('appCheckKey')||'';
+$('appCheckKey').addEventListener('change',()=>{localStorage.setItem('appCheckKey',$('appCheckKey').value.trim());window.__acInit=false;aiModel=null;});
 
 /* ---------- work order -> invoice ---------- */
 function applyDoc(){
@@ -1096,7 +1196,7 @@ function renderData(){
   const mk=(v,ph)=>{const i=document.createElement('input');i.value=v||'';if(ph)i.placeholder=ph;return i;};
   let rows=0;
   {
-    const nr=document.createElement('tr');
+    const nr=document.createElement('tr');nr.className='newrow';
     const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mk('','Year / Make / Model'),ownerCell([])];
     const ab=document.createElement('button');ab.type='button';ab.textContent='Add';ab.title=isC?'Add customer':'Add vehicle';
     const doAdd=()=>{
@@ -1166,6 +1266,8 @@ function renderData(){
   }
   if(!rows){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=5;
     td.style.cssText='padding:14px;color:#888';td.textContent='Nothing saved yet. Entries are added when you save or print an invoice.';tr.appendChild(td);body.appendChild(tr);}
+  const hd=[...document.querySelectorAll('#dataHead th')].map(h=>h.textContent);
+  document.querySelectorAll('#dataBody tr').forEach(r=>[...r.children].forEach((c,i)=>{if(hd[i]&&!c.colSpan||hd[i]&&c.colSpan===1)c.dataset.label=hd[i];}));
 }
 
 /* ---------- catalog ---------- */
