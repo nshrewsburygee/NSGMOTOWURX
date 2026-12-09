@@ -267,9 +267,9 @@
       <h4>VIN scan (Google AI)</h4>
       <label class="chk"><input type="checkbox" id="aiScan" checked> Use Google AI to read VINs</label>
       <div class="hint">Only the part of the photo you box is sent to Google's Gemini (free tier). If it fails, the built-in reader is used instead.</div>
-      <label>App Check site key (reCAPTCHA Enterprise)</label>
-      <input id="appCheckKey" placeholder="Paste site key" autocomplete="off">
-      <div class="hint">Firebase now enforces App Check for AI features, so the AI scan needs this key. Leave it blank only if you turned enforcement off in Firebase.</div>
+      <label>App Check site key (optional override)</label>
+      <input id="appCheckKey" placeholder="Built in. Leave blank to use it." autocomplete="off">
+      <div class="hint">A default App Check key is built into this page. Paste a different reCAPTCHA Enterprise key here only if you need to replace it.</div>
     </section>
   </div>
 </aside>
@@ -878,6 +878,7 @@ const TESS_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.j
 const VIN_CHARS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 /* ----- Google AI (Gemini via Firebase AI Logic, free tier models) ----- */
+const AC_DEFAULT_KEY='6LdSPEMuAAAAAD0SJtIN7chpm5nn5FpZBC7jIjDW';
 const AI_MODELS=['gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite'];
 const AI_PROMPT='This image shows a vehicle identification number (VIN) on a plate, label, sticker or windshield. Read the 17-character VIN exactly. VINs use digits and capital letters but never the letters I, O or Q. Reply with only the 17 characters, no spaces and no other text. If you cannot see a VIN, reply NONE.';
 let aiModel=null,aiModelName='';
@@ -887,10 +888,20 @@ async function aiGetModel(name){
   const b='https://www.gstatic.com/firebasejs/13.4.0/';
   const [A,AI]=await Promise.all([import(b+'firebase-app.js'),import(b+'firebase-ai.js')]);
   const app=A.getApps().length?A.getApp():A.initializeApp(Sync.cfg);
-  const key=(localStorage.getItem('appCheckKey')||'').trim();
-  if(key&&!window.__acInit){
-    try{const AC=await import(b+'firebase-app-check.js');AC.initializeAppCheck(app,{provider:new AC.ReCaptchaEnterpriseProvider(key),isTokenAutoRefreshEnabled:true});window.__acInit=true;}
-    catch(e){if(/already/i.test(String((e&&e.message)||e)))window.__acInit=true;else console.warn(e);}
+  const key=(localStorage.getItem('appCheckKey')||AC_DEFAULT_KEY).trim();
+  if(key){
+    if(!window.__acObj){
+      const AC=await import(b+'firebase-app-check.js');
+      window.__acMod=AC;
+      try{window.__acObj=AC.initializeAppCheck(app,{provider:new AC.ReCaptchaEnterpriseProvider(key),isTokenAutoRefreshEnabled:true});}
+      catch(e){if(!/already/i.test(String((e&&e.message)||e)))throw e;}
+    }
+    if(window.__acObj){
+      let r;
+      try{r=await window.__acMod.getToken(window.__acObj);}
+      catch(e){throw new Error('App Check could not get a token: '+((e&&e.code)||(e&&e.message)||e));}
+      if(r&&r.error)throw new Error('App Check could not get a token: '+((r.error&&(r.error.code||r.error.message))||r.error));
+    }
   }
   const ai=AI.getAI(app,{backend:new AI.GoogleAIBackend()});
   aiModel=AI.getGenerativeModel(ai,{model:name,generationConfig:{temperature:0}});
@@ -930,9 +941,9 @@ async function scanVinAI(file,rc,say){
 }
 function aiMsg(e){
   const raw=String((e&&e.code)||'')+' '+String((e&&e.message)||e);
-  const detail=' [Details: '+raw.replace(/\s+/g,' ').trim().slice(0,160)+']';
+  const detail=' [Details: '+raw.replace(/\s+/g,' ').trim().slice(0,220)+']';
   let m='Google AI could not be used.';
-  if(/app.?check|403|permission|forbidden|api.?not.?enabled|has not been used|token/i.test(raw))m='Google AI refused the request (App Check or AI Logic setup).';
+  if(/app.?check|403|401|permission|forbidden|api.?not.?enabled|has not been used|token/i.test(raw))m='Google AI refused the request (App Check or AI Logic setup).';
   else if(/429|quota|resource.?exhaust|rate/i.test(raw))m='The free Google AI limit was reached for now.';
   else if(/network|fetch|failed to load|offline|import/i.test(raw))m='Could not load or reach Google AI.';
   return m+detail;
@@ -1098,7 +1109,7 @@ $('vVin').insertAdjacentElement('afterend',scanBtn($('vVin'),vinMsg));
 $('aiScan').checked=localStorage.getItem('aiScan')!=='0';
 $('aiScan').addEventListener('change',()=>localStorage.setItem('aiScan',$('aiScan').checked?'1':'0'));
 $('appCheckKey').value=localStorage.getItem('appCheckKey')||'';
-$('appCheckKey').addEventListener('change',()=>{localStorage.setItem('appCheckKey',$('appCheckKey').value.trim());window.__acInit=false;aiModel=null;});
+$('appCheckKey').addEventListener('change',()=>{const v=$('appCheckKey').value.trim();if(v)localStorage.setItem('appCheckKey',v);else localStorage.removeItem('appCheckKey');aiModel=null;if(window.__acObj)alert('Reload the page for the new key to take effect.');});
 
 /* ---------- work order -> invoice ---------- */
 function applyDoc(){
