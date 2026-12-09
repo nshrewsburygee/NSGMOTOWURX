@@ -850,8 +850,8 @@ const VIN_CHARS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 function cropDialog(file){
   return new Promise(async res=>{
     let bmp;try{bmp=await createImageBitmap(file);}catch{res(null);return;}
-    const ov=document.createElement('div');
-    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:8px;box-sizing:border-box';
+    const ov=document.createElement('dialog');
+    ov.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border:0;padding:8px;box-sizing:border-box;background:#0b0b0b;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden';
     const hint=document.createElement('div');
     hint.style.cssText='color:#fff;font:600 14px system-ui,sans-serif;text-align:center;max-width:95vw';
     hint.textContent='Drag a box around just the VIN, then tap Read VIN';
@@ -873,11 +873,14 @@ function cropDialog(file){
     cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
     const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
     const mkb=(txt,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.style.cssText='padding:12px 16px;font-size:15px';b.onclick=fn;bar.appendChild(b);return b;};
-    const done=v=>{ov.remove();res(v);};
+    const done=v=>{try{ov.close();}catch{}ov.remove();res(v);};
     const go=mkb('Read VIN',()=>done({rect:{x:r.x/sc,y:r.y/sc,w:r.w/sc,h:r.h/sc}}));go.disabled=true;
     mkb('Read whole photo',()=>done({auto:true})).className='sec';
     mkb('Cancel',()=>done(null)).className='sec';
+    ov.addEventListener('cancel',e=>{e.preventDefault();done(null);});
     ov.append(hint,cv,bar);document.body.appendChild(ov);
+    if(ov.showModal)ov.showModal();else ov.setAttribute('open','');
+    ov.style.display='flex';
   });
 }
 async function scanVinCrop(file,rc,say){
