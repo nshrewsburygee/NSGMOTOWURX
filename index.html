@@ -792,7 +792,7 @@ function mobCollapse(){document.querySelectorAll('#drawer section').forEach((sec
 mobCollapse();
 if(mobMQ.addEventListener)mobMQ.addEventListener('change',mobCollapse);
 
-/* ---------- VIN scan (barcode, then printed text) ---------- */
+/* ---------- VIN scan (barcode, then printed text, any rotation) ---------- */
 const VIN_TR={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
 function vinCheckOk(v){
   if(!VIN_RE.test(v))return false;
@@ -857,22 +857,28 @@ async function scanVinFile(file,say){
   }
   say('Reading the text on the photo (first time can take a moment)…');
   try{
-    const mkCanvas=(filter)=>{
+    const mkCanvas=(filter,rot)=>{
       const sc=Math.min(2,2400/Math.max(bmp.width,bmp.height));
-      const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
-      const g=cv.getContext('2d');g.filter=filter;g.drawImage(bmp,0,0,cv.width,cv.height);return cv;
+      const w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc);
+      const side=rot%180!==0,cw=side?h:w,ch=side?w:h;
+      const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+      const g=cv.getContext('2d');g.filter=filter;g.translate(cw/2,ch/2);g.rotate(rot*Math.PI/180);g.drawImage(bmp,-w/2,-h/2,w,h);
+      return cv;
     };
     await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
     const worker=await Tesseract.createWorker('eng');
     await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -:'});
-    const passes=[['11','grayscale(1) contrast(1.5)'],['6','grayscale(1)'],['4','grayscale(1) contrast(2) brightness(1.1)']];
-    for(const [psm,filt] of passes){
+    const F1='grayscale(1) contrast(1.5)',F2='grayscale(1)',F3='grayscale(1) contrast(2) brightness(1.1)';
+    const passes=[[0,'11',F1],[0,'6',F2],[90,'11',F1],[270,'11',F1],[180,'11',F1],[0,'4',F3]];
+    let n=0;
+    for(const [rot,psm,filt] of passes){
+      n++;
+      if(rot&&n===3)say('Trying the photo turned sideways…');
       await worker.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:'1'});
-      const {data:{text}}=await worker.recognize(mkCanvas(filt));
+      const {data:{text}}=await worker.recognize(mkCanvas(filt,rot));
       const r=vinFromText(text);
       if(r&&r.ok){await worker.terminate();return {vin:r.vin,how:'text'};}
       if(r&&!weak)weak={vin:r.vin,how:'text'};
-      say('Still looking for the VIN…');
     }
     await worker.terminate();
   }catch(e){console.warn(e);if(!weak){say('Text reading needs an internet connection.');return null;}}
