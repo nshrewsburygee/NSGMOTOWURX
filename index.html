@@ -130,6 +130,8 @@
     #drawer .hint{font-size:13px;line-height:1.4}
     #drawer .seg button{min-height:46px}
   }
+  body[data-doc=workorder] .inv-only,body[data-doc=invoice] .wo-only{display:none!important}
+  #hist .tag{background:#b7791f;color:#fff;border-radius:4px;padding:1px 5px;font-size:10px}
   @media print{body{background:#fff;padding:0}.bar,#drawer,#overlay,.noprint{display:none!important}#invoice{box-shadow:none}
     input,textarea,select{border-color:transparent;appearance:none}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -139,8 +141,10 @@
 <div class="bar noprint">
   <span class="saved" id="savedMsg">Draft autosaves</span>
   <button id="syncBadge" data-k="off" title="Cloud sync" onclick="toggleDrawer(true)">☁ Sync off</button>
-  <button class="sec" onclick="openHistory()">📂 Invoices</button>
+  <button class="sec" onclick="openHistory()">📂 Saved</button>
   <button class="sec" onclick="newInvoice()">＋ New</button>
+  <button class="wo-only" onclick="convertDoc('invoice')">✅ Complete → Invoice</button>
+  <button class="sec inv-only" onclick="convertDoc('workorder')">↩ Reopen as work order</button>
   <button onclick="savePDF()">💾 Save PDF</button>
   <button onclick="emailPDF()">✉ Email PDF</button>
   <button onclick="printPDF()">🖨 Print</button>
@@ -252,7 +256,7 @@
 
   <div class="body">
     <div class="grid3">
-      <div><label>Invoice #</label><input id="invNo" readonly style="font-weight:700"></div>
+      <div><label>Invoice #</label><input id="invNo" readonly style="font-weight:700"><input type="hidden" id="docStatus" value="workorder"></div>
       <div><label>Date</label><input type="date" id="invDate"></div>
       <div><label>Terms</label>
         <select id="terms"><option>Due on receipt</option><option>Net 15</option><option>Net 30</option></select></div>
@@ -324,6 +328,8 @@
 </div>
 
 <div class="bar bottom noprint">
+  <button class="wo-only" onclick="convertDoc('invoice')">✅ Complete → Invoice</button>
+  <button class="sec inv-only" onclick="convertDoc('workorder')">↩ Reopen as work order</button>
   <button onclick="savePDF()">💾 Save PDF</button>
   <button onclick="emailPDF()">✉ Email PDF</button>
   <button onclick="printPDF()">🖨 Print</button>
@@ -333,10 +339,11 @@
 
 <dialog id="hist">
   <div style="display:flex;justify-content:space-between;align-items:center">
-    <h2 style="margin:0">Saved invoices</h2>
+    <h2 style="margin:0">Saved work orders &amp; invoices</h2>
     <button class="sec" onclick="hist.close()">Close</button>
   </div>
   <input id="histSearch" placeholder="Search by invoice #, customer, vehicle / property..." oninput="renderHistory()" style="margin:10px 0">
+  <select id="histFilter" onchange="renderHistory()" style="margin-bottom:10px"><option value="">All</option><option value="workorder">Open work orders</option><option value="invoice">Completed invoices</option></select>
   <div style="max-height:50vh;overflow:auto"><table><thead><tr><th>#</th><th>Date</th><th>Customer</th><th>Vehicle / Property</th><th class="r">Total</th><th></th></tr></thead><tbody id="histBody"></tbody></table></div>
   <input type="file" id="importFile" accept=".json" hidden>
 </dialog>
@@ -384,7 +391,7 @@
 <script>
 const $=id=>document.getElementById(id);
 const money=n=>'$'+(n||0).toFixed(2);
-const FIELDS=['shopInfo','invNo','invDate','terms','cName','cPhone','cEmail','cAddr','vYMM','vVin','vPlate','vOdo','vIn','vOut','services','notes','discType','discVal','supplies','taxRate','paid'];
+const FIELDS=['docStatus','shopInfo','invNo','invDate','terms','cName','cPhone','cEmail','cAddr','vYMM','vVin','vPlate','vOdo','vIn','vOut','services','notes','discType','discVal','supplies','taxRate','paid'];
 const LS={
   get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},
   set:(k,v)=>{localStorage.setItem(k,JSON.stringify(v));Sync.local(k);},
@@ -823,6 +830,32 @@ function scanBtn(el,say){
   b.onclick=()=>{vinTarget=el;vinSay=say;vinFile.click();};return b;
 }
 $('vVin').insertAdjacentElement('afterend',scanBtn($('vVin'),vinMsg));
+
+/* ---------- work order -> invoice ---------- */
+function applyDoc(){
+  const wo=$('docStatus').value==='workorder';
+  document.body.dataset.doc=wo?'workorder':'invoice';
+  const ti=document.querySelector('#invoice .title');if(ti)ti.textContent=wo?'WORK ORDER':'INVOICE';
+  const lb=$('invNo').parentElement.querySelector('label');if(lb)lb.textContent=wo?'Work Order #':'Invoice #';
+}
+function convertDoc(to){
+  const cur=$('docStatus').value;if(cur===to)return;
+  const toInv=to==='invoice';
+  if(!confirm(toInv?'Mark this work order complete and turn it into an invoice? It will be renumbered as an invoice.':'Reopen this invoice as a work order? It will be renumbered as a work order.'))return;
+  if(toInv&&!ready())return;
+  const old=$('invNo').value,all=LS.get('invoices',{});
+  const m=old.match(/^[A-Z]+-(\d{4})-(\d+)$/);
+  const yr=m?m[1]:String(new Date().getFullYear());
+  let n=m?parseInt(m[2]):(parseInt($('invNo').dataset.n)||0);
+  const pre=toInv?'INV-':'WO-';
+  while(all[pre+yr+'-'+n])n++;
+  $('docStatus').value=to;
+  $('invNo').value=pre+yr+'-'+n;$('invNo').dataset.n=n;
+  if(toInv){const today=new Date().toISOString().slice(0,10);$('invDate').value=today;if(!$('vOut').value)$('vOut').value=today;}
+  if(all[old]){delete all[old];LS.set('invoices',all);}else loadedExisting=false;
+  calc();commit();
+  $('savedMsg').textContent=(toInv?'Converted to invoice ':'Reopened as work order ')+$('invNo').value;
+}
 
 /* ---------- customers & vehicles manager ---------- */
 let dataTab='cust';
@@ -1282,7 +1315,7 @@ function calc(){
   $('tParts').textContent=money(p); $('tLab').textContent=money(l); $('tSub').textContent=money(sub);
   $('tDisc').textContent='-'+money(disc); $('tSup').textContent=money(sup); $('tTax').textContent=money(tax);
   $('tTotal').textContent=money(total); $('tPaid').textContent='-'+money(paid); $('tBal').textContent=money(Math.max(bal,0));
-  $('stamp').style.display=(total>0&&bal<=0.004)?'block':'none';
+  applyDoc();$('stamp').style.display=(total>0&&bal<=0.004&&$('docStatus').value==='invoice')?'block':'none';
   totals={total,bal};
 }
 
@@ -1295,6 +1328,7 @@ function getData(){
 function setData(d){
   if(d.docType)applyMode(d.docType,false);
   FIELDS.forEach(f=>{if(d[f]!==undefined)$(f).value=d[f]});
+  $('docStatus').value=d.docStatus||'invoice';
   ['vYMM','vVin','vPlate'].forEach(f=>delete $(f).dataset.auto);vinMsg('');
   buildPay(d.payMethod||'');
   document.querySelector('#partsT tbody').innerHTML='';
@@ -1316,9 +1350,9 @@ document.addEventListener('input',e=>{if(e.target.closest('#invoice')){calc();au
 /* ---------- invoice numbers (collision-safe across devices) ---------- */
 function nextFreeNo(start){
   const inv=LS.get('invoices',{}),yr=new Date().getFullYear();let n=start;
-  while(inv['INV-'+yr+'-'+n])n++;return n;
+  while(inv['INV-'+yr+'-'+n]||inv['WO-'+yr+'-'+n])n++;return n;
 }
-function setNo(n){$('invNo').value='INV-'+new Date().getFullYear()+'-'+n;$('invNo').dataset.n=n;}
+function setNo(n){$('invNo').value=($('docStatus').value==='invoice'?'INV-':'WO-')+new Date().getFullYear()+'-'+n;$('invNo').dataset.n=n;}
 function freshNumber(){setNo(nextFreeNo(LS.get('invCounter',1000)+1));}
 function ensureUniqueNo(){
   if(loadedExisting)return;
@@ -1344,25 +1378,26 @@ function refreshCustomers(){
 }
 
 function newInvoice(){
-  if(!confirm('Start a new invoice? Unsaved entries will be cleared.'))return;
+  if(!confirm('Start a new work order? Unsaved entries will be cleared.'))return;
   const keep=['shopInfo','taxRate'];
   FIELDS.forEach(f=>{if(!keep.includes(f)&&f!=='invNo')$(f).value=''});
   $('discVal').value=0;$('supplies').value=0;$('paid').value=0;
   $('terms').selectedIndex=0;$('discType').selectedIndex=0;
   $('invDate').value=new Date().toISOString().slice(0,10);
-  loadedExisting=false; freshNumber(); setData({parts:[],labour:[],payMethod:''}); localStorage.removeItem('draft');
+  loadedExisting=false; setData({parts:[],labour:[],payMethod:''}); $('docStatus').value='workorder'; freshNumber(); calc(); localStorage.removeItem('draft');
 }
 const hist=$('hist');
 function openHistory(){$('histSearch').value='';renderHistory();hist.showModal();}
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function renderHistory(){
   const q=$('histSearch').value.toLowerCase();
-  const all=Object.values(LS.get('invoices',{})).sort((a,b)=>a.invNo<b.invNo?1:-1)
+  const all=Object.values(LS.get('invoices',{})).sort((a,b)=>{const k=x=>x.invNo.replace(/^[A-Z]+-/,'');return k(a)<k(b)?1:-1;})
+    .filter(d=>!$('histFilter').value||(d.docStatus||'invoice')===$('histFilter').value)
     .filter(d=>[d.invNo,d.cName,d.vYMM,d.vPlate,d.vVin].join(' ').toLowerCase().includes(q));
-  $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}${esc(d.vYMM)}${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
+  $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${(d.docStatus||'invoice')==='workorder'?' <span class="tag">OPEN</span>':''}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}${esc(d.vYMM)}${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
    <td style="text-align:right">${money(d.totalAmt)}${d.balance>0.004?' <small style="color:#c33">(owing)</small>':''}</td>
    <td style="white-space:nowrap"><button class="addrow" onclick="loadInv('${d.invNo}')">Open</button> <button class="del" onclick="delInv('${d.invNo}')">×</button></td></tr>`).join('')
-   ||'<tr><td colspan="6" style="padding:14px;color:#888">No saved invoices yet. Saving or printing a PDF stores the invoice here.</td></tr>';
+   ||'<tr><td colspan="6" style="padding:14px;color:#888">Nothing saved yet. Saving, printing or emailing a work order or invoice stores it here.</td></tr>';
 }
 function loadInv(n){const d=LS.get('invoices',{})[n];if(!d)return;loadedExisting=true;setData(d);hist.close();autosave();}
 function delInv(n){if(!confirm('Delete '+n+'?'))return;const a=LS.get('invoices',{});delete a[n];LS.set('invoices',a);renderHistory();}
@@ -1478,10 +1513,11 @@ async function emailPDF(){
   ensureUniqueNo();calc();
   const blob=await makePDF();
   const inv=$('invNo').value,cust=$('cName').value.trim();
+  const kind=$('docStatus').value==='invoice'?'invoice':'work order';
   const name=inv+(cust?'_'+cust.replace(/[^\w]+/g,'_'):'')+'.pdf';
   const file=new File([blob],name,{type:'application/pdf'});
-  const subject='Invoice '+inv;
-  const body='Hello'+(cust?' '+cust:'')+',\n\nPlease find invoice '+inv+' attached.\n\nThank you for your business.';
+  const subject=kind.charAt(0).toUpperCase()+kind.slice(1)+' '+inv;
+  const body='Hello'+(cust?' '+cust:'')+',\n\nPlease find '+kind+' '+inv+' attached.\n\nThank you for your business.';
   commit();
   const doShare=()=>navigator.share({files:[file],title:subject,text:body});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -1490,7 +1526,7 @@ async function emailPDF(){
     catch(e){
       if(e&&e.name==='AbortError')return;
       if(e&&e.name==='NotAllowedError'){
-        const b=document.createElement('button');b.textContent='✉ Tap to share invoice '+inv;
+        const b=document.createElement('button');b.textContent='✉ Tap to share '+kind+' '+inv;
         b.style.cssText='position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:300;padding:14px 20px;font-size:16px';
         b.onclick=async()=>{b.remove();try{await doShare();}catch{}};document.body.appendChild(b);
         return;
