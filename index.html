@@ -122,6 +122,7 @@
   <button class="sec" onclick="openHistory()">📂 Invoices</button>
   <button class="sec" onclick="newInvoice()">＋ New</button>
   <button onclick="savePDF()">💾 Save PDF</button>
+  <button onclick="emailPDF()">✉ Email PDF</button>
   <button onclick="printPDF()">🖨 Print</button>
   <button class="sec icon" id="gearBtn" title="Settings" aria-label="Settings" onclick="toggleDrawer(true)">⚙</button>
 </div>
@@ -304,6 +305,7 @@
 
 <div class="bar bottom noprint">
   <button onclick="savePDF()">💾 Save PDF</button>
+  <button onclick="emailPDF()">✉ Email PDF</button>
   <button onclick="printPDF()">🖨 Print</button>
 </div>
 
@@ -727,6 +729,71 @@ function ownerLookup(){
 ['vPlate','vVin'].forEach(id=>$(id).addEventListener('change',ownerLookup));
 $('cName').addEventListener('input',()=>{if($('cName').value.trim())$('vehOwners').textContent='';});
 
+/* ---------- VIN scan (barcode, then printed text) ---------- */
+const VIN_TR={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
+function vinCheckOk(v){
+  if(!VIN_RE.test(v))return false;
+  const w=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];let sum=0;
+  for(let i=0;i<17;i++){const c=v[i];sum+=(/\d/.test(c)?+c:VIN_TR[c])*w[i];}
+  const r=sum%11;return v[8]===(r===10?'X':String(r));
+}
+function vinCandidates(text,fix){
+  const out=[],up=String(text||'').toUpperCase();
+  const scan=raw=>{
+    let c=raw.replace(/[^A-Z0-9]/g,'');
+    if(fix)c=c.replace(/[OQ]/g,'0').replace(/I/g,'1');
+    for(let i=0;i+17<=c.length;i++){const w=c.slice(i,i+17);if(VIN_RE.test(w))out.push(w);}
+  };
+  up.split(/[\r\n]+/).forEach(scan);scan(up);
+  return out;
+}
+const pickVin=c=>c.find(vinCheckOk)||c[0]||'';
+function loadScript(src){return new Promise((res,rej)=>{if(window.Tesseract)return res();const el=document.createElement('script');el.src=src;el.onload=res;el.onerror=()=>rej(new Error('load'));document.head.appendChild(el);});}
+async function scanVinFile(file,say){
+  let bmp;try{bmp=await createImageBitmap(file);}catch{say('Could not open that photo.');return null;}
+  if('BarcodeDetector' in window){
+    try{
+      let fm=await BarcodeDetector.getSupportedFormats();
+      fm=fm.filter(f=>['code_39','code_128','data_matrix','qr_code','pdf417'].includes(f));
+      const codes=await new BarcodeDetector({formats:fm}).detect(bmp);
+      const c=[];codes.forEach(b=>c.push(...vinCandidates(b.rawValue,false)));
+      const v=pickVin(c);if(v)return {vin:v,how:'barcode'};
+    }catch(e){console.warn(e);}
+  }
+  say('No barcode found. Reading the printed text (first time can take a moment)…');
+  try{
+    const sc=Math.min(1,2000/Math.max(bmp.width,bmp.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+    const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(bmp,0,0,cv.width,cv.height);
+    await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+    const worker=await Tesseract.createWorker('eng');
+    await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'});
+    const {data:{text}}=await worker.recognize(cv);await worker.terminate();
+    const v=pickVin(vinCandidates(text,true));
+    if(v)return {vin:v,how:'text'};
+  }catch(e){console.warn(e);say('Text reading needs an internet connection.');return null;}
+  return null;
+}
+let vinTarget=null,vinSay=null;
+const vinFile=document.createElement('input');
+vinFile.type='file';vinFile.accept='image/*';vinFile.setAttribute('capture','environment');vinFile.hidden=true;document.body.appendChild(vinFile);
+vinFile.addEventListener('change',async()=>{
+  const f=vinFile.files[0];vinFile.value='';if(!f||!vinTarget)return;
+  const el=vinTarget,say=vinSay;say('Reading photo…');
+  const r=await scanVinFile(f,say);
+  if(!r||!r.vin){say("Couldn't read a VIN from that photo. Try again closer and in good light, or type it in.");return;}
+  el.value=r.vin;el.dataset.auto='';
+  say((r.how==='barcode'?'VIN read from barcode':'VIN read from printed text')+'. You can edit it.');
+  el.dispatchEvent(new Event('change'));
+  if(!vinCheckOk(r.vin))alert('VIN read as '+r.vin+', but its check digit does not match, so a character may be misread. Please compare it with the vehicle and correct it if needed.');
+});
+function scanBtn(el,say){
+  const b=document.createElement('button');b.type='button';b.className='sec noprint';b.textContent='📷 Scan VIN';
+  b.style.cssText='margin-top:4px;font-size:12px;padding:4px 8px';
+  b.onclick=()=>{vinTarget=el;vinSay=say;vinFile.click();};return b;
+}
+$('vVin').insertAdjacentElement('afterend',scanBtn($('vVin'),vinMsg));
+
 /* ---------- customers & vehicles manager ---------- */
 let dataTab='cust';
 function updateDataCount(){
@@ -734,13 +801,49 @@ function updateDataCount(){
 }
 function openData(tab){toggleDrawer(false);dataTab=tab||dataTab;$('dataSearch').value='';renderData();dataDlg.showModal();}
 function setDataTab(t){dataTab=t;renderData();}
+function ownerCell(initial){
+  let owners=(initial||[]).slice();
+  const box=document.createElement('div');
+  Object.defineProperty(box,'value',{get:()=>owners.join(', ')});
+  const draw=()=>{
+    box.textContent='';
+    owners.forEach(o=>{
+      const c=document.createElement('span');
+      c.style.cssText='display:inline-flex;align-items:center;gap:4px;background:#e0f2f7;border:1px solid #0891b2;border-radius:12px;padding:1px 4px 1px 8px;margin:0 4px 4px 0;font-size:12px';
+      c.appendChild(document.createTextNode(o));
+      const x=document.createElement('button');x.type='button';x.textContent='×';x.title='Remove '+o;
+      x.style.cssText='background:transparent;border:0;padding:0 4px;cursor:pointer;font-size:14px;color:#333';
+      x.onclick=()=>{owners=owners.filter(z=>z!==o);draw();box.dispatchEvent(new Event('change'));};
+      c.appendChild(x);box.appendChild(c);
+    });
+    const sel=document.createElement('select');sel.style.cssText='font-size:12px;padding:3px;max-width:100%';
+    const first=document.createElement('option');first.value='';first.textContent='+ Add customer…';sel.appendChild(first);
+    Object.keys(LS.get('customers',{})).sort((a,b)=>a.localeCompare(b)).filter(k=>!owners.some(o=>nm(o)===nm(k))).forEach(k=>{
+      const o=document.createElement('option');o.value=k;o.textContent=k;sel.appendChild(o);});
+    const nw=document.createElement('option');nw.value='__new__';nw.textContent='➕ New customer…';sel.appendChild(nw);
+    sel.onchange=()=>{
+      let v=sel.value;if(!v)return;
+      if(v==='__new__'){
+        v=(prompt('New customer name:')||'').trim();
+        if(!v){draw();return;}
+        const hit=findCust(v);
+        if(hit)v=hit[0];
+        else{const all=LS.get('customers',{});all[v]={cName:v,cPhone:'',cEmail:'',cAddr:''};LS.set('customers',all);refreshCustomers();updateDataCount();}
+      }
+      if(!owners.some(o=>nm(o)===nm(v)))owners.push(v);
+      draw();box.dispatchEvent(new Event('change'));
+    };
+    box.appendChild(sel);
+  };
+  draw();return box;
+}
 function renderData(){
   const isC=dataTab==='cust',q=$('dataSearch').value.toLowerCase();
   $('dataTitle').textContent=isC?'Customers':'Vehicles';
   $('dataTabCust').classList.toggle('on',isC);$('dataTabVeh').classList.toggle('on',!isC);
   $('dataNote').textContent=isC
     ?'Edits save automatically and apply to future invoices. Past invoices keep the details they were saved with. Renaming a customer also updates the owner on their vehicles.'
-    :'Editing a plate keeps the old one on file, so either plate still finds the vehicle. Owners are customer names separated by commas.';
+    :'Editing a plate keeps the old one on file, so either plate still finds the vehicle. Pick owners from the customer list, so names always match exactly.';
   const head=$('dataHead'),body=$('dataBody');head.textContent='';body.textContent='';
   const hr=document.createElement('tr');
   (isC?['Name','Phone','Email','Billing address','']:['Plate','VIN','Year / Make / Model','Owner(s)','']).forEach(t=>{const th=document.createElement('th');th.textContent=t;hr.appendChild(th);});
@@ -749,7 +852,7 @@ function renderData(){
   let rows=0;
   {
     const nr=document.createElement('tr');
-    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mk('','Year / Make / Model'),mk('','Owner(s), comma separated')];
+    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mk('','Year / Make / Model'),ownerCell([])];
     const ab=document.createElement('button');ab.type='button';ab.textContent='Add';ab.title=isC?'Add customer':'Add vehicle';
     const doAdd=()=>{
       if(isC){
@@ -766,15 +869,14 @@ function renderData(){
         const rec={plate:'',plates:[],vin:nv,ymm:nf[2].value.trim(),owners};
         setPlate(rec,np);
         const db=getVehs();db[rec.vin||rec.plate]=rec;saveVehs(db);
-        const cs=LS.get('customers',{});let addedC=false;
-        owners.forEach(o=>{if(!findCust(o)){cs[o]={cName:o,cPhone:'',cEmail:'',cAddr:''};addedC=true;}});
-        if(addedC){LS.set('customers',cs);refreshCustomers();}
         updateDataCount();renderData();
       }
     };
     ab.onclick=doAdd;
-    nf.forEach(el=>el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doAdd();}}));
-    [...nf,ab].forEach(el=>{const td=document.createElement('td');td.style.background='#e8f6fa';td.appendChild(el);nr.appendChild(td);});
+    nf.forEach(el=>{if(el.tagName==='INPUT')el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doAdd();}});});
+    [...nf,ab].forEach(el=>{const td=document.createElement('td');td.style.background='#e8f6fa';td.appendChild(el);
+      if(!isC&&el===nf[1]){const st=document.createElement('div');st.style.cssText='font-size:11px;color:#555';td.appendChild(scanBtn(el,m=>{st.textContent=m;}));td.appendChild(st);}
+      nr.appendChild(td);});
     body.appendChild(nr);
   }
   if(isC){
@@ -798,7 +900,7 @@ function renderData(){
     Object.entries(getVehs()).filter(([,v])=>(v.plates.join(' ')+' '+v.vin+' '+v.ymm+' '+v.owners.join(' ')).toLowerCase().includes(q))
       .sort((a,b)=>(a[1].plate||a[1].vin).localeCompare(b[1].plate||b[1].vin)).forEach(([key,v])=>{
         rows++;const tr=document.createElement('tr');
-        const f=[mk(v.plate,'Plate'),mk(v.vin,'VIN'),mk(v.ymm),mk(v.owners.join(', '))];
+        const f=[mk(v.plate,'Plate'),mk(v.vin,'VIN'),mk(v.ymm),ownerCell(v.owners)];
         const old=v.plates.filter(p=>p!==v.plate);if(old.length)f[0].title='Previous plates: '+old.join(', ');
         const x=document.createElement('button');x.className='del';x.textContent='×';x.title='Delete vehicle';
         const upd=()=>{
@@ -1316,6 +1418,35 @@ function ready(){return $('cName').value.trim()||confirm('No customer name enter
 async function savePDF(){
   if(!ready())return; ensureUniqueNo(); calc(); const blob=await makePDF();
   dl(URL.createObjectURL(blob),$('invNo').value+(($('cName').value)?'_'+$('cName').value.replace(/[^\w]+/g,'_'):'')+'.pdf');commit();
+}
+async function emailPDF(){
+  if(!ready())return;
+  let to=$('cEmail').value.trim();
+  if(!to){to=(prompt('Customer email address:')||'').trim();if(to)$('cEmail').value=to;}
+  ensureUniqueNo();calc();
+  const blob=await makePDF();
+  const inv=$('invNo').value,cust=$('cName').value.trim();
+  const name=inv+(cust?'_'+cust.replace(/[^\w]+/g,'_'):'')+'.pdf';
+  const file=new File([blob],name,{type:'application/pdf'});
+  const subject='Invoice '+inv;
+  const body='Hello'+(cust?' '+cust:'')+',\n\nPlease find invoice '+inv+' attached.\n\nThank you for your business.';
+  commit();
+  const doShare=()=>navigator.share({files:[file],title:subject,text:body});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    if(to&&navigator.clipboard){try{navigator.clipboard.writeText(to).catch(()=>{});}catch{}}
+    try{await doShare();return;}
+    catch(e){
+      if(e&&e.name==='AbortError')return;
+      if(e&&e.name==='NotAllowedError'){
+        const b=document.createElement('button');b.textContent='✉ Tap to share invoice '+inv;
+        b.style.cssText='position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:300;padding:14px 20px;font-size:16px';
+        b.onclick=async()=>{b.remove();try{await doShare();}catch{}};document.body.appendChild(b);
+        return;
+      }
+    }
+  }
+  dl(URL.createObjectURL(blob),name);
+  location.href='mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body+'\n\n(Attach the PDF that was just downloaded.)');
 }
 async function printPDF(){
   if(!ready())return; ensureUniqueNo(); calc(); const blob=await makePDF();
