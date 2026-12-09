@@ -628,10 +628,31 @@ function checkCustDiff(){
   const diff=[['cPhone','phone'],['cEmail','email'],['cAddr','address']].filter(([f])=>$(f).value.trim()&&$(f).value.trim()!==(c[f]||''));
   $('custMsg').textContent=diff.length?'Differs from the saved customer ('+diff.map(d=>d[1]).join(', ')+') — saving will update their record.':'';
 }
-$('cName').addEventListener('change',()=>{
-  const hit=findCust($('cName').value);
-  if(hit){const c=hit[1];$('cName').value=hit[0];['cPhone','cEmail','cAddr'].forEach(f=>{if(!$(f).value)$(f).value=c[f]||''});}
+function applyCust(){
+  const el=$('cName'),cur=el.value,prev=el.dataset.prev||'';
+  const hit=findCust(cur),prevHit=prev?findCust(prev):null;
+  const switched=!!prevHit&&nm(prevHit[0])!==nm(cur);
+  if(hit)el.value=hit[0];
+  if(switched){
+    ['cPhone','cEmail','cAddr'].forEach(f=>{$(f).value=hit?(hit[1][f]||''):'';});
+    if(mode==='vehicle'){
+      const v=findVeh($('vPlate').value,$('vVin').value);
+      if(v&&!v.owners.some(o=>nm(o)===nm(el.value))){
+        ['vPlate','vVin','vYMM'].forEach(id=>{$(id).value='';delete $(id).dataset.auto;});vinMsg('');
+      }
+    }
+  }else if(hit){
+    ['cPhone','cEmail','cAddr'].forEach(f=>{if(!$(f).value)$(f).value=hit[1][f]||'';});
+  }
+  el.dataset.prev=el.value;
+  $('vehOwners').textContent='';
   refreshVehLists();renderCustVehicles(true);checkCustDiff();autosave();
+}
+$('cName').addEventListener('focus',()=>{$('cName').dataset.prev=$('cName').value;});
+$('cName').addEventListener('change',applyCust);
+$('cName').addEventListener('input',()=>{
+  const el=$('cName'),h=findCust(el.value);
+  if(h&&nm(h[0])!==nm(el.dataset.prev||'')&&el.value===h[0])applyCust();
 });
 ['cName','cPhone','cEmail','cAddr'].forEach(id=>$(id).addEventListener('input',checkCustDiff));
 
@@ -739,7 +760,7 @@ $('vVin').addEventListener('change',async()=>{
 /* ---------- vehicle -> customer lookup ---------- */
 function fillOwner(name){
   const hit=findCust(name);
-  $('cName').value=hit?hit[0]:name;
+  $('cName').value=hit?hit[0]:name;$('cName').dataset.prev=$('cName').value;
   if(hit)[['cPhone','cPhone'],['cEmail','cEmail'],['cAddr','cAddr']].forEach(([f,k])=>{if(!$(f).value.trim())$(f).value=hit[1][k]||'';});
   $('vehOwners').textContent='';
   refreshVehLists();renderCustVehicles(false);checkCustDiff();autosave();
@@ -1328,7 +1349,7 @@ function getData(){
 function setData(d){
   if(d.docType)applyMode(d.docType,false);
   FIELDS.forEach(f=>{if(d[f]!==undefined)$(f).value=d[f]});
-  $('docStatus').value=d.docStatus||'invoice';
+  $('docStatus').value=d.docStatus||'invoice';$('cName').dataset.prev=$('cName').value;
   ['vYMM','vVin','vPlate'].forEach(f=>delete $(f).dataset.auto);vinMsg('');
   buildPay(d.payMethod||'');
   document.querySelector('#partsT tbody').innerHTML='';
