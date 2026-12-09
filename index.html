@@ -245,6 +245,7 @@
       <div><label>Billing address</label><input id="cAddr"></div>
     </div>
     <div class="vinmsg noprint" id="custMsg"></div>
+    <div class="chips noprint" id="vehOwners"></div>
     <datalist id="custList"></datalist>
     <datalist id="partList"></datalist>
     <datalist id="partNoList"></datalist>
@@ -706,6 +707,26 @@ $('vVin').addEventListener('change',async()=>{
   }else vinMsg(vin.length<17?'VIN should be 17 characters':'');
 });
 
+/* ---------- vehicle -> customer lookup ---------- */
+function fillOwner(name){
+  const hit=findCust(name);
+  $('cName').value=hit?hit[0]:name;
+  if(hit)[['cPhone','cPhone'],['cEmail','cEmail'],['cAddr','cAddr']].forEach(([f,k])=>{if(!$(f).value.trim())$(f).value=hit[1][k]||'';});
+  $('vehOwners').textContent='';
+  refreshVehLists();renderCustVehicles(false);checkCustDiff();autosave();
+}
+function ownerLookup(){
+  const box=$('vehOwners');box.textContent='';
+  if(mode!=='vehicle'||$('cName').value.trim())return;
+  const v=findVeh($('vPlate').value,$('vVin').value);
+  if(!v||!v.owners.length)return;
+  if(v.owners.length===1){fillOwner(v.owners[0]);vinMsg('Customer filled from this vehicle');return;}
+  const lab=document.createElement('span');lab.textContent='Customers on file for this vehicle:';box.appendChild(lab);
+  v.owners.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=o;b.onclick=()=>fillOwner(o);box.appendChild(b);});
+}
+['vPlate','vVin'].forEach(id=>$(id).addEventListener('change',ownerLookup));
+$('cName').addEventListener('input',()=>{if($('cName').value.trim())$('vehOwners').textContent='';});
+
 /* ---------- customers & vehicles manager ---------- */
 let dataTab='cust';
 function updateDataCount(){
@@ -726,6 +747,36 @@ function renderData(){
   head.appendChild(hr);
   const mk=(v,ph)=>{const i=document.createElement('input');i.value=v||'';if(ph)i.placeholder=ph;return i;};
   let rows=0;
+  {
+    const nr=document.createElement('tr');
+    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mk('','Year / Make / Model'),mk('','Owner(s), comma separated')];
+    const ab=document.createElement('button');ab.type='button';ab.textContent='Add';ab.title=isC?'Add customer':'Add vehicle';
+    const doAdd=()=>{
+      if(isC){
+        const nn=nf[0].value.trim();if(!nn){alert('Enter the customer name.');return;}
+        if(findCust(nn)){alert('A customer with that name already exists.');return;}
+        const all=LS.get('customers',{});
+        all[nn]={cName:nn,cPhone:nf[1].value.trim(),cEmail:nf[2].value.trim(),cAddr:nf[3].value.trim()};
+        LS.set('customers',all);refreshCustomers();updateDataCount();renderData();
+      }else{
+        const np=normPlate(nf[0].value),nv=normVin(nf[1].value);
+        if(!np&&!nv){alert('Enter a plate or a VIN.');return;}
+        if(findVeh(np,nv)){alert('That vehicle is already saved.');return;}
+        const owners=nf[3].value.split(',').map(x=>x.trim()).filter(Boolean);
+        const rec={plate:'',plates:[],vin:nv,ymm:nf[2].value.trim(),owners};
+        setPlate(rec,np);
+        const db=getVehs();db[rec.vin||rec.plate]=rec;saveVehs(db);
+        const cs=LS.get('customers',{});let addedC=false;
+        owners.forEach(o=>{if(!findCust(o)){cs[o]={cName:o,cPhone:'',cEmail:'',cAddr:''};addedC=true;}});
+        if(addedC){LS.set('customers',cs);refreshCustomers();}
+        updateDataCount();renderData();
+      }
+    };
+    ab.onclick=doAdd;
+    nf.forEach(el=>el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doAdd();}}));
+    [...nf,ab].forEach(el=>{const td=document.createElement('td');td.style.background='#e8f6fa';td.appendChild(el);nr.appendChild(td);});
+    body.appendChild(nr);
+  }
   if(isC){
     Object.entries(LS.get('customers',{})).filter(([k,c])=>(k+' '+(c.cPhone||'')+' '+(c.cEmail||'')+' '+(c.cAddr||'')).toLowerCase().includes(q))
       .sort((a,b)=>a[0].localeCompare(b[0])).forEach(([key,c])=>{
