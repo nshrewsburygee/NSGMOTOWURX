@@ -158,6 +158,13 @@
   .pickrow select{padding:6px 8px;font-size:14px;max-width:100%;min-width:200px}
   .ownrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
   .ownrow button{padding:2px 8px;font-size:12px}
+  #expDlg{padding:18px;border:1px solid #999;border-radius:12px;width:92vw;max-width:440px}
+  #expDlg h3{margin:0 0 10px}
+  #expDlg label{display:block;font-size:12px;font-weight:700;color:#555;margin:10px 0 4px}
+  #expDlg select{width:100%;padding:10px;font-size:16px}
+  #expDlg .info{font-size:13px;color:#555;margin:10px 0}
+  #expDlg .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+  #expDlg .btns button{min-height:44px;padding:0 16px}
   @media(max-width:640px){
     .pickrow select{flex:1 1 100%;min-height:46px;font-size:16px}
     #dataDlg{width:100%;max-width:100%!important;height:100%;max-height:100%!important;margin:0;border-radius:0;padding:12px 12px 28px;box-sizing:border-box;overflow-y:auto}
@@ -185,6 +192,8 @@
   #catDlg.lab .pnCol{display:none}
   #pdfBusy{position:fixed;inset:0;background:#000a;color:#fff;display:none;align-items:center;justify-content:center;font-size:18px;z-index:200}
   @media(max-width:640px){.grid,.grid3,.meta{grid-template-columns:1fr}.banner{flex-direction:column;align-items:flex-start;gap:10px}.brand input{width:100%}}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield}
+  input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   @media(max-width:640px){
     #drawer{width:100%;border-left:0}
     #drawer header{padding:10px 14px}
@@ -440,7 +449,7 @@
 <dialog id="hist">
   <div style="display:flex;justify-content:space-between;align-items:center">
     <h2 style="margin:0">Saved work orders &amp; invoices</h2>
-    <button class="sec" onclick="hist.close()">Close</button>
+    <div style="display:flex;gap:6px"><button class="sec" onclick="openExport()">Export PDFs</button><button class="sec" onclick="hist.close()">Close</button></div>
   </div>
   <input id="histSearch" placeholder="Search by invoice #, customer, vehicle / property..." oninput="renderHistory()" style="margin:10px 0">
   <select id="histFilter" onchange="renderHistory()" style="margin-bottom:10px"><option value="">All</option><option value="workorder">Open work orders</option><option value="invoice">Completed invoices</option></select>
@@ -1277,6 +1286,99 @@ $('appCheckKey').addEventListener('change',()=>{const v=$('appCheckKey').value.t
   window.addEventListener('resize',()=>{if(cur)show(cur);});
 })();
 
+/* ---------- number boxes: clear a lone 0 when you click in ---------- */
+document.addEventListener('focusin',e=>{
+  const el=e.target;
+  if(!(el instanceof HTMLInputElement)||el.type!=='number')return;
+  if(el.value!==''&&parseFloat(el.value)===0){el.dataset.zero=el.value;el.value='';}
+});
+document.addEventListener('focusout',e=>{
+  const el=e.target;
+  if(!(el instanceof HTMLInputElement)||el.type!=='number')return;
+  if(el.dataset.zero!==undefined){
+    if(el.value==='')el.value=el.dataset.zero;
+    delete el.dataset.zero;
+  }
+});
+
+/* ---------- mass PDF export by vehicle ---------- */
+function vehGroupKey(d){
+  if(d.docType==='property')return {key:'prop|'+nm(d.vYMM||''),label:'Property - '+(d.vYMM||'unnamed')};
+  const v=findVeh(d.vPlate||'',d.vVin||'');
+  const plate=v?v.plate:normPlate(d.vPlate||''),vin=v?v.vin:normVin(d.vVin||''),ymm=(v&&v.ymm)||d.vYMM||'';
+  if(!plate&&!vin)return {key:'none',label:'No vehicle'};
+  return {key:'veh|'+(vin||plate),label:[ymm,plate||vin].filter(Boolean).join(' - ')};
+}
+const safeName=x=>String(x||'').replace(/[^\w\- ]+/g,'_').replace(/\s+/g,' ').trim().slice(0,80)||'file';
+function loadJSZip(){
+  return new Promise((res,rej)=>{
+    if(window.JSZip)return res();
+    const el=document.createElement('script');el.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+    el.onload=res;el.onerror=()=>rej(new Error('Could not load the ZIP tool. Check your internet connection.'));
+    document.head.appendChild(el);
+  });
+}
+function openExport(){
+  try{hist.close();}catch{}
+  const groups={};
+  Object.values(LS.get('invoices',{})).forEach(d=>{
+    const g=vehGroupKey(d);(groups[g.key]=groups[g.key]||{label:g.label,docs:[]}).docs.push(d);
+  });
+  const keys=Object.keys(groups).sort((a,b)=>groups[a].label.localeCompare(groups[b].label));
+  const old=$('expDlg');if(old)old.remove();
+  const dlg=document.createElement('dialog');dlg.id='expDlg';dlg.className='noprint';
+  dlg.innerHTML='<h3>Export PDFs by vehicle</h3><label>Vehicle</label><select id="expVeh"></select><label>Include</label><select id="expType"><option value="">Work orders and invoices</option><option value="invoice">Completed invoices only</option><option value="workorder">Open work orders only</option></select><div class="info" id="expInfo"></div><div class="btns"><button class="sec" id="expCancel">Cancel</button><button id="expGo">Download ZIP</button></div>';
+  document.body.appendChild(dlg);
+  const vs=$('expVeh');
+  const add=(v,l)=>{const o=document.createElement('option');o.value=v;o.textContent=l;vs.appendChild(o);};
+  if(!keys.length){alert('Nothing saved yet.');dlg.remove();return;}
+  add('__all__','All vehicles (one folder each) - '+Object.values(groups).reduce((n,g)=>n+g.docs.length,0)+' records');
+  keys.forEach(k=>add(k,groups[k].label+' ('+groups[k].docs.length+')'));
+  const pick=()=>{
+    const type=$('expType').value,sel=vs.value;
+    const ks=sel==='__all__'?keys:[sel];
+    const jobs=[];
+    ks.forEach(k=>groups[k].docs.filter(d=>!type||(d.docStatus||'invoice')===type).sort((a,b)=>a.invNo<b.invNo?-1:1).forEach(d=>jobs.push({folder:sel==='__all__'?safeName(groups[k].label):'',doc:d})));
+    return {jobs,sel,label:sel==='__all__'?'All-vehicles':safeName(groups[sel].label)};
+  };
+  const info=()=>{const n=pick().jobs.length;$('expInfo').textContent=n+' PDF'+(n===1?'':'s')+' will be created'+(n>20?'. This can take a few minutes, so keep this page open.':'.');};
+  vs.onchange=info;$('expType').onchange=info;info();
+  $('expCancel').onclick=()=>dlg.close();
+  $('expGo').onclick=()=>{const p=pick();if(!p.jobs.length){alert('No records match.');return;}dlg.close();runExport(p);};
+  dlg.addEventListener('close',()=>dlg.remove());
+  dlg.showModal();
+}
+async function runExport(p){
+  const busy=$('pdfBusy'),base=busy.textContent;
+  busy.style.display='flex';busy.textContent='Preparing…';
+  try{await loadJSZip();}catch(e){busy.style.display='none';busy.textContent=base;alert(e.message);return;}
+  const zip=new JSZip();
+  const snap={data:getData(),existing:loadedExisting};
+  const used={};
+  let n=0,fail=0;
+  try{
+    for(const j of p.jobs){
+      n++;busy.style.display='flex';busy.textContent='Creating PDF '+n+' of '+p.jobs.length+'…';
+      try{
+        loadedExisting=true;setData(j.doc);calc();
+        const blob=await makePDF();
+        let nameBase=safeName(j.doc.invNo+(j.doc.cName?' '+j.doc.cName:''));
+        const key=(j.folder||'')+'/'+nameBase;used[key]=(used[key]||0)+1;
+        if(used[key]>1)nameBase+=' ('+used[key]+')';
+        (j.folder?zip.folder(j.folder):zip).file(nameBase+'.pdf',blob);
+      }catch(e){console.warn(e);fail++;}
+    }
+    busy.style.display='flex';busy.textContent='Building ZIP…';
+    const out=await zip.generateAsync({type:'blob'});
+    dl(URL.createObjectURL(out),'NSG-PDFs-'+p.label+'-'+new Date().toISOString().slice(0,10)+'.zip');
+  }catch(e){console.warn(e);alert('Export failed: '+(e&&e.message||e));}
+  finally{
+    loadedExisting=snap.existing;setData(snap.data);calc();autosave();
+    busy.textContent=base;busy.style.display='none';
+  }
+  toast('✓ Exported '+(p.jobs.length-fail)+' PDF'+(p.jobs.length-fail===1?'':'s')+(fail?' ('+fail+' failed)':''),!!fail);
+}
+
 /* ---------- work order -> invoice ---------- */
 function applyDoc(){
   const wo=$('docStatus').value==='workorder';
@@ -1350,6 +1452,21 @@ async function vinFillYmm(vinEl,ymmEl,st,after){
   }else st.textContent=v&&v.length<17?'VIN should be 17 characters':'';
   if(after)after();
 }
+function propagateCust(oldKey,c){
+  let n=0;const all=LS.get('invoices',{});
+  Object.values(all).forEach(d=>{
+    if((d.docStatus||'invoice')!=='workorder'||nm(d.cName)!==nm(oldKey))return;
+    if(d.cName!==c.cName||(d.cPhone||'')!==c.cPhone||(d.cEmail||'')!==c.cEmail||(d.cAddr||'')!==c.cAddr){
+      d.cName=c.cName;d.cPhone=c.cPhone;d.cEmail=c.cEmail;d.cAddr=c.cAddr;n++;
+    }
+  });
+  if(n)LS.set('invoices',all);
+  if($('docStatus').value==='workorder'&&nm($('cName').value)===nm(oldKey)){
+    $('cName').value=c.cName;$('cPhone').value=c.cPhone;$('cEmail').value=c.cEmail;$('cAddr').value=c.cAddr;
+    $('cName').dataset.prev=c.cName;checkCustDiff();autosave();
+  }
+  return n;
+}
 function ownerCell(initial){
   let owners=(initial||[]).slice();
   const box=document.createElement('div');
@@ -1389,7 +1506,7 @@ function renderData(){
   $('dataTitle').textContent=isC?'Customers':'Vehicles';
   $('dataTabCust').classList.toggle('on',isC);$('dataTabVeh').classList.toggle('on',!isC);
   $('dataNote').textContent=isC
-    ?'Edits save automatically and apply to future invoices. Past invoices keep the details they were saved with. Renaming a customer also updates the owner on their vehicles.'
+    ?'Edits save automatically and also update the open work orders for that customer. Completed invoices keep the details they were saved with. Renaming a customer also updates the owner on their vehicles.'
     :'Editing a plate keeps the old one on file, so either plate still finds the vehicle. Pick owners from the customer list, so names always match exactly.';
   const head=$('dataHead'),body=$('dataBody');head.textContent='';body.textContent='';
   const hr=document.createElement('tr');
@@ -1437,7 +1554,9 @@ function renderData(){
           const all=LS.get('customers',{});delete all[key];
           all[nn]={cName:nn,cPhone:f[1].value.trim(),cEmail:f[2].value.trim(),cAddr:f[3].value.trim()};LS.set('customers',all);
           if(nn!==key){const db=getVehs();Object.values(db).forEach(v=>{v.owners=v.owners.map(o=>nm(o)===nm(key)?nn:o);});LS.set('vehicles',db);}
+          const wo=propagateCust(key,all[nn]);
           refreshCustomers();updateDataCount();renderData();
+          if(wo)$('dataNote').textContent+=' ✓ Updated '+wo+' open work order'+(wo>1?'s':'')+'.';
         };
         f.forEach(el=>el.onchange=upd);
         x.onclick=()=>{if(!confirm('Delete customer "'+key+'"? Their invoices are kept.'))return;const all=LS.get('customers',{});delete all[key];LS.set('customers',all);refreshCustomers();updateDataCount();renderData();};
