@@ -800,42 +800,83 @@ function vinCheckOk(v){
   for(let i=0;i<17;i++){const c=v[i];sum+=(/\d/.test(c)?+c:VIN_TR[c])*w[i];}
   const r=sum%11;return v[8]===(r===10?'X':String(r));
 }
-function vinCandidates(text,fix){
-  const out=[],up=String(text||'').toUpperCase();
-  const scan=raw=>{
-    let c=raw.replace(/[^A-Z0-9]/g,'');
-    if(fix)c=c.replace(/[OQ]/g,'0').replace(/I/g,'1');
-    for(let i=0;i+17<=c.length;i++){const w=c.slice(i,i+17);if(VIN_RE.test(w))out.push(w);}
-  };
-  up.split(/[\r\n]+/).forEach(scan);scan(up);
-  return out;
+const vinNorm=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/[OQ]/g,'0').replace(/I/g,'1');
+const VIN_ALT={'5':'S','S':'5','8':'B','B':'8','2':'Z','Z':'2','6':'G','G':'6','0':'D','D':'0','U':'V','V':'U','1':'7','7':'1'};
+function vinFix(v){
+  if(!VIN_RE.test(v))return '';
+  if(vinCheckOk(v))return v;
+  const ch=[...v],hits=[];
+  for(let i=0;i<17;i++){const a=VIN_ALT[ch[i]];if(!a)continue;const w=ch.slice();w[i]=a;const x=w.join('');if(vinCheckOk(x))hits.push(x);}
+  return hits.length===1?hits[0]:'';
 }
-const pickVin=c=>c.find(vinCheckOk)||c[0]||'';
+const vinPlausible=v=>VIN_RE.test(v)&&((v.match(/\d/g)||[]).length>=4);
+const vinStruct=v=>(/^\d{4}$/.test(v.slice(13))?2:0)+(/^[1-5J-LS-TVWYZ6-9]/.test(v)?1:0)+(/[A-HJ-NPR-TV-Y1-9]/.test(v[9])?1:0);
+function vinFromText(text){
+  const up=String(text||'').toUpperCase(),tiers=[[],[],[],[]];
+  for(const m of up.matchAll(/V\s*\.?\s*I\s*\.?\s*N[^A-Z0-9]{0,4}([A-Z0-9][A-Z0-9 \-]{16,26})/g)){const n=vinNorm(m[1]);if(n.length>=17)tiers[0].push(n.slice(0,17));}
+  up.split(/[\r\n]+/).forEach(line=>{
+    const toks=line.split(/[\s:;,|]+/).map(vinNorm).filter(Boolean);
+    for(let i=0;i<toks.length;i++){
+      let acc='';
+      for(let j=i;j<Math.min(toks.length,i+4);j++){
+        acc+=toks[j];
+        if(acc.length===17)(j===i?tiers[1]:tiers[2]).push(acc);
+        if(acc.length>=17)break;
+      }
+    }
+    const c=vinNorm(line);
+    for(let i=0;i+17<=c.length;i++)tiers[3].push(c.slice(i,i+17));
+  });
+  let best=null;
+  for(let ti=0;ti<4;ti++){
+    for(const c of tiers[ti]){
+      if(!VIN_RE.test(c))continue;
+      const x=ti<3?vinFix(c):(vinCheckOk(c)?c:'');
+      if(!x||!vinPlausible(x))continue;
+      const st=vinStruct(x);
+      if(ti>=1&&st<3)continue;
+      const score=(4-ti)*2+st;
+      if(!best||score>best.score)best={vin:x,ok:true,score};
+    }
+  }
+  if(best)return {vin:best.vin,ok:true};
+  for(let ti=0;ti<3;ti++){const c=tiers[ti].find(x=>vinPlausible(x));if(c)return {vin:c,ok:false};}
+  return null;
+}
 function loadScript(src){return new Promise((res,rej)=>{if(window.Tesseract)return res();const el=document.createElement('script');el.src=src;el.onload=res;el.onerror=()=>rej(new Error('load'));document.head.appendChild(el);});}
 async function scanVinFile(file,say){
   let bmp;try{bmp=await createImageBitmap(file);}catch{say('Could not open that photo.');return null;}
+  let weak=null;
   if('BarcodeDetector' in window){
     try{
       let fm=await BarcodeDetector.getSupportedFormats();
       fm=fm.filter(f=>['code_39','code_128','data_matrix','qr_code','pdf417'].includes(f));
       const codes=await new BarcodeDetector({formats:fm}).detect(bmp);
-      const c=[];codes.forEach(b=>c.push(...vinCandidates(b.rawValue,false)));
-      const v=pickVin(c);if(v)return {vin:v,how:'barcode'};
+      for(const b of codes){const r=vinFromText(b.rawValue);if(r&&r.ok)return {vin:r.vin,how:'barcode'};if(r&&!weak)weak={vin:r.vin,how:'barcode'};}
     }catch(e){console.warn(e);}
   }
-  say('No barcode found. Reading the printed text (first time can take a moment)…');
+  say('Reading the text on the photo (first time can take a moment)…');
   try{
-    const sc=Math.min(1,2000/Math.max(bmp.width,bmp.height));
-    const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
-    const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(bmp,0,0,cv.width,cv.height);
+    const mkCanvas=(filter)=>{
+      const sc=Math.min(2,2400/Math.max(bmp.width,bmp.height));
+      const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+      const g=cv.getContext('2d');g.filter=filter;g.drawImage(bmp,0,0,cv.width,cv.height);return cv;
+    };
     await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
     const worker=await Tesseract.createWorker('eng');
-    await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'});
-    const {data:{text}}=await worker.recognize(cv);await worker.terminate();
-    const v=pickVin(vinCandidates(text,true));
-    if(v)return {vin:v,how:'text'};
-  }catch(e){console.warn(e);say('Text reading needs an internet connection.');return null;}
-  return null;
+    await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -:'});
+    const passes=[['11','grayscale(1) contrast(1.5)'],['6','grayscale(1)'],['4','grayscale(1) contrast(2) brightness(1.1)']];
+    for(const [psm,filt] of passes){
+      await worker.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:'1'});
+      const {data:{text}}=await worker.recognize(mkCanvas(filt));
+      const r=vinFromText(text);
+      if(r&&r.ok){await worker.terminate();return {vin:r.vin,how:'text'};}
+      if(r&&!weak)weak={vin:r.vin,how:'text'};
+      say('Still looking for the VIN…');
+    }
+    await worker.terminate();
+  }catch(e){console.warn(e);if(!weak){say('Text reading needs an internet connection.');return null;}}
+  return weak;
 }
 let vinTarget=null,vinSay=null;
 const vinFile=document.createElement('input');
@@ -844,9 +885,9 @@ vinFile.addEventListener('change',async()=>{
   const f=vinFile.files[0];vinFile.value='';if(!f||!vinTarget)return;
   const el=vinTarget,say=vinSay;say('Reading photo…');
   const r=await scanVinFile(f,say);
-  if(!r||!r.vin){say("Couldn't read a VIN from that photo. Try again closer and in good light, or type it in.");return;}
+  if(!r||!r.vin){say("Couldn't find a VIN in that photo. Move closer so the VIN fills the frame, avoid glare, or type it in.");return;}
   el.value=r.vin;el.dataset.auto='';
-  say((r.how==='barcode'?'VIN read from barcode':'VIN read from printed text')+'. You can edit it.');
+  say((r.how==='barcode'?'VIN read from barcode':'VIN found in the text')+'. You can edit it.');
   el.dispatchEvent(new Event('change'));
   if(!vinCheckOk(r.vin))alert('VIN read as '+r.vin+', but its check digit does not match, so a character may be misread. Please compare it with the vehicle and correct it if needed.');
 });
