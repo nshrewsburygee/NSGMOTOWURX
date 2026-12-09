@@ -107,6 +107,11 @@
   #catDlg .seg,#dataDlg .seg{max-width:340px;margin:10px 0}
   #catDlg td input,#dataDlg td input{padding:4px}
   #catDlg .newrow td{background:#f1f9fb}
+  .clrwrap{position:relative;display:block}
+  .clrwrap>input{padding-right:36px!important}
+  .clrbtn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:28px;height:28px;min-height:0!important;padding:0!important;margin:0!important;border:0;border-radius:50%;background:#e3e8ee;color:#333;font-size:17px;line-height:28px;text-align:center;cursor:pointer}
+  .clrbtn:hover{background:#cfd6de}
+  @media(max-width:640px){.clrbtn{width:34px;height:34px;font-size:20px;line-height:34px}}
   .pickrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;font-size:13px;color:#555}
   .pickrow:empty{display:none}
   .pickrow select{padding:6px 8px;font-size:14px;max-width:100%;min-width:200px}
@@ -834,6 +839,31 @@ function mobCollapse(){document.querySelectorAll('#drawer section').forEach((sec
 mobCollapse();
 if(mobMQ.addEventListener)mobMQ.addEventListener('change',mobCollapse);
 
+/* ---------- clear buttons ---------- */
+function addClear(id,title,fn){
+  const el=$(id);if(!el||el.parentElement.classList.contains('clrwrap'))return;
+  const w=document.createElement('span');w.className='clrwrap';
+  el.parentNode.insertBefore(w,el);w.appendChild(el);
+  const b=document.createElement('button');b.type='button';b.className='clrbtn noprint';b.textContent='×';b.title=title;b.setAttribute('aria-label',title);
+  b.addEventListener('mousedown',e=>e.preventDefault());
+  b.onclick=()=>{fn();el.focus();};
+  w.appendChild(b);
+}
+function clearCustomer(){
+  ['cName','cPhone','cEmail','cAddr'].forEach(f=>{$(f).value='';});
+  $('cName').dataset.prev='';
+  ['custMsg','vehOwners','custVehs'].forEach(i=>{const e=$(i);if(e)e.textContent='';});
+  refreshVehLists();checkCustDiff();autosave();
+}
+function clearVehicle(){
+  ['vPlate','vVin','vYMM'].forEach(f=>{$(f).value='';delete $(f).dataset.auto;});
+  vinMsg('');$('vehOwners').textContent='';
+  refreshVehLists();autosave();
+}
+addClear('cName','Clear customer details',clearCustomer);
+addClear('vPlate','Clear vehicle details',clearVehicle);
+addClear('vVin','Clear vehicle details',clearVehicle);
+
 /* ---------- VIN scan (Google AI, crop box, built-in reader fallback) ---------- */
 const VIN_TR={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
 function vinCheckOk(v){
@@ -1117,7 +1147,7 @@ function scanBtn(el,say){
   b.style.cssText='margin-top:4px;font-size:12px;padding:4px 8px';
   b.onclick=()=>{vinTarget=el;vinSay=say;vinFile.click();};return b;
 }
-$('vVin').insertAdjacentElement('afterend',scanBtn($('vVin'),vinMsg));
+(($('vVin').parentElement.classList.contains('clrwrap'))?$('vVin').parentElement:$('vVin')).insertAdjacentElement('afterend',scanBtn($('vVin'),vinMsg));
 $('aiScan').checked=localStorage.getItem('aiScan')!=='0';
 $('aiScan').addEventListener('change',()=>localStorage.setItem('aiScan',$('aiScan').checked?'1':'0'));
 $('appCheckKey').value=localStorage.getItem('appCheckKey')||'';
