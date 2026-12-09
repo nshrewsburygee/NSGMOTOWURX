@@ -134,9 +134,16 @@
       <h4>Cloud sync (Firebase)</h4>
       <div id="syncStatus">Cloud sync is off.</div>
       <div id="syncWho" class="hint"></div>
+      <button class="full" onclick="Sync.googleSignIn()">Sign in with Google</button>
+      <div class="hint" style="margin:8px 0 2px">or use email</div>
       <label>Your email</label>
       <input id="syncEmail" type="email" placeholder="you@example.com" autocomplete="email">
-      <button class="full" style="margin-top:8px" onclick="Sync.sendLink()">✉ Send sign-in link (no password)</button>
+      <label>Password (6+ characters)</label>
+      <input id="syncPass" type="password" placeholder="Password" autocomplete="current-password">
+      <button class="full" style="margin-top:8px" onclick="Sync.passSignIn()">Sign in with password</button>
+      <button class="sec full" onclick="Sync.passCreate()">Create account with this email and password</button>
+      <button class="sec full" onclick="Sync.passReset()">Forgot password? Email me a reset link</button>
+      <button class="sec full" onclick="Sync.sendLink()">✉ Send sign-in link instead (no password)</button>
       <button class="sec full" onclick="Sync.syncNow()">🔄 Sync now</button>
       <button class="sec full" onclick="Sync.signOut()">Sign out of this device</button>
       <details>
@@ -383,8 +390,12 @@ const Sync={
     let t=m;
     if(/permission-denied/.test(code))t='Permission denied. Publish the Firestore security rules from the setup steps, then reload.';
     else if(/unauthorized-domain/.test(code))t='This web address is not authorized. Add it under Firebase Authentication > Settings > Authorized domains.';
-    else if(/operation-not-allowed/.test(code))t='Email link sign-in is not enabled. Turn on Email/Password and Email link in Firebase Authentication.';
+    else if(/operation-not-allowed/.test(code))t='This sign-in method is not enabled. In Firebase Authentication > Sign-in method, turn on Google and Email/Password.';
     else if(/invalid-api-key|api-key/.test(code))t='The Firebase API key looks wrong. Re-paste your connection settings.';
+    else if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(code))t='Wrong email or password. If you have no account yet, tap "Create account", or use Google.';
+    else if(/email-already-in-use/.test(code))t='That email already has an account. Tap "Sign in with password" or use Google.';
+    else if(/weak-password/.test(code))t='Password is too short. Use at least 6 characters.';
+    else if(/account-exists-with-different-credential/.test(code))t='That email is already registered another way. Try the other sign-in option.';
     else if(/invalid-action-code|expired-action-code/.test(code))t='That sign-in link is invalid or expired. Send a new one.';
     if(t!==this.lastErr){console.warn(e);this.lastErr=t;}
     this.say(t,'err');
@@ -504,6 +515,7 @@ const Sync={
           catch(e){this.err(e);}
         }
       }
+      try{await Au.getRedirectResult(this.auth);}catch(e){this.err(e);}
       Au.onAuthStateChanged(this.auth,u=>this.authChanged(u),e=>this.err(e));
     }catch(e){this.err(e);}
   },
@@ -511,7 +523,7 @@ const Sync={
     this.unsubs.forEach(f=>{try{f();}catch{}});this.unsubs=[];
     this.on=false;this.ready=false;this.got={};this.uid=null;
     this.shadow={invoices:{},customers:{},vehicles:{},catalog:{},meta:{}};
-    if(!u){$('syncWho').textContent='';this.say('Not signed in. Enter your email and tap "Send sign-in link".','out');return;}
+    if(!u){$('syncWho').textContent='';this.say('Not signed in. Use Google, or enter your email and password.','out');return;}
     this.uid=u.uid;this.on=true;
     $('syncWho').textContent='Signed in as '+(u.email||'');
     this.say('Syncing…','busy');
@@ -532,6 +544,33 @@ const Sync={
       localStorage.setItem('emailForSignIn',email);
       this.say('Sign-in link sent to '+email+'. Open it on this device (check spam if it does not arrive).','out');
     }catch(e){this.err(e);}
+  },
+  async googleSignIn(){
+    if(!this.cfg){alert('Paste your Firebase connection settings first.');return;}
+    if(location.protocol==='file:'){alert('Open the hosted web address (https) first.');return;}
+    await this.initP;if(!this.auth)return;
+    const p=new this.F.GoogleAuthProvider();
+    try{await this.F.signInWithPopup(this.auth,p);}
+    catch(e){
+      if(/popup-blocked|operation-not-supported/.test((e&&e.code)||'')){try{await this.F.signInWithRedirect(this.auth,p);}catch(e2){this.err(e2);}}
+      else if(!/popup-closed-by-user|cancelled-popup-request/.test((e&&e.code)||''))this.err(e);
+    }
+  },
+  async passCreds(){
+    const email=$('syncEmail').value.trim(),pw=$('syncPass').value;
+    if(!email||!pw){alert('Enter your email and password.');return null;}
+    if(!this.cfg){alert('Paste your Firebase connection settings first.');return null;}
+    if(location.protocol==='file:'){alert('Open the hosted web address (https) first.');return null;}
+    await this.initP;if(!this.auth)return null;
+    return {email,pw};
+  },
+  async passSignIn(){const c=await this.passCreds();if(!c)return;try{await this.F.signInWithEmailAndPassword(this.auth,c.email,c.pw);$('syncPass').value='';}catch(e){this.err(e);}},
+  async passCreate(){const c=await this.passCreds();if(!c)return;try{await this.F.createUserWithEmailAndPassword(this.auth,c.email,c.pw);$('syncPass').value='';}catch(e){this.err(e);}},
+  async passReset(){
+    const email=$('syncEmail').value.trim();
+    if(!email){alert('Enter your email first.');return;}
+    await this.initP;if(!this.auth)return;
+    try{await this.F.sendPasswordResetEmail(this.auth,email);this.say('Password reset email sent to '+email+'. Check spam if it does not arrive.','out');}catch(e){this.err(e);}
   },
   async signOut(){if(this.auth&&this.F){try{await this.F.signOut(this.auth);}catch(e){this.err(e);}}},
   saveConfig(){
@@ -932,7 +971,7 @@ $('propName').addEventListener('input',()=>{LS.set('pref_propName',$('propName')
 function toggleDrawer(open){
   $('drawer').classList.toggle('open',open);$('overlay').classList.toggle('open',open);
   $('drawer').setAttribute('aria-hidden',!open);
-  if(open){updateDataCount();$('defRate').focus();}else if(!catDlg.open&&!dataDlg.open)$('gearBtn').focus();
+  if(open){updateDataCount();$('defRate').focus({preventScroll:true});const c=document.querySelector('#drawer .content');if(c)c.scrollTop=0;}else if(!catDlg.open&&!dataDlg.open)$('gearBtn').focus();
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('drawer').classList.contains('open'))toggleDrawer(false);});
 
