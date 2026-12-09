@@ -369,7 +369,7 @@ const PREF_KEYS=['invCounter','pref_defRate','pref_propName','pref_shopInfo','pr
 const COLS=['invoices','customers','vehicles','catalog','meta'];
 const enc=s=>encodeURIComponent(s);
 const Sync={
-  cfg:LS.get('fbConfig',null),on:false,ready:false,uid:null,F:null,auth:null,db:null,
+  cfg:LS.get('fbConfig',null)||{apiKey:"AIzaSyAqkBWCMKiUd524g4xnQ4bAeuKWSg8rFyw",authDomain:"invoicing-865d8.firebaseapp.com",projectId:"invoicing-865d8",storageBucket:"invoicing-865d8.firebasestorage.app",messagingSenderId:"774117337915",appId:"1:774117337915:web:210357220ba1576d3e651e"},on:false,ready:false,uid:null,F:null,auth:null,db:null,
   unsubs:[],got:{},timers:{},initP:null,lastErr:'',
   shadow:{invoices:{},customers:{},vehicles:{},catalog:{},meta:{}},
   say(t,kind){
