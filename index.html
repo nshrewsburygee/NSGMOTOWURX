@@ -547,7 +547,7 @@ const Sync={
   err(e){
     const code=(e&&e.code)||'',m=(e&&e.message)||String(e);
     let t=m;
-    if(/permission-denied/.test(code))t='Permission denied. Publish the Firestore security rules from the setup steps, then reload.';
+    if(/permission-denied/.test(code))t='Permission denied. This email is not on the approved list in the Firestore rules, or the rules are not published yet.';
     else if(/unauthorized-domain/.test(code))t='This web address is not authorized. Add it under Firebase Authentication > Settings > Authorized domains.';
     else if(/operation-not-allowed/.test(code))t='This sign-in method is not enabled. In Firebase Authentication > Sign-in method, turn on Google and Email/Password.';
     else if(/invalid-api-key|api-key/.test(code))t='The Firebase API key looks wrong. Re-paste your connection settings.';
@@ -573,7 +573,7 @@ const Sync={
   prefsJson(){const o={};PREF_KEYS.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)o[k]=JSON.parse(v);});return JSON.stringify(o);},
   push(k){
     if(!this.on||!this.ready)return;
-    const F=this.F,col=n=>F.collection(this.db,'users',this.uid,n);
+    const F=this.F,col=n=>F.collection(this.db,'shops','main',n);
     try{
       if(['invoices','customers','vehicles','catalog'].includes(k)){
         const local=this.map(k),sh=this.shadow[k];
@@ -678,7 +678,7 @@ const Sync={
     $('syncWho').textContent='Signed in as '+(u.email||'');
     this.say('Syncing…','busy');
     COLS.forEach(name=>{
-      const un=this.F.onSnapshot(this.F.collection(this.db,'users',this.uid,name),snap=>this.handle(name,snap),e=>this.err(e));
+      const un=this.F.onSnapshot(this.F.collection(this.db,'shops','main',name),snap=>this.handle(name,snap),e=>this.err(e));
       this.unsubs.push(un);
     });
   },
