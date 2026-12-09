@@ -792,7 +792,7 @@ function mobCollapse(){document.querySelectorAll('#drawer section').forEach((sec
 mobCollapse();
 if(mobMQ.addEventListener)mobMQ.addEventListener('change',mobCollapse);
 
-/* ---------- VIN scan (barcode, then printed text, any rotation) ---------- */
+/* ---------- VIN scan (crop box, barcode, printed text, any rotation) ---------- */
 const VIN_TR={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
 function vinCheckOk(v){
   if(!VIN_RE.test(v))return false;
@@ -844,6 +844,89 @@ function vinFromText(text){
   return null;
 }
 function loadScript(src){return new Promise((res,rej)=>{if(window.Tesseract)return res();const el=document.createElement('script');el.src=src;el.onload=res;el.onerror=()=>rej(new Error('load'));document.head.appendChild(el);});}
+const TESS_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+const VIN_CHARS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function cropDialog(file){
+  return new Promise(async res=>{
+    let bmp;try{bmp=await createImageBitmap(file);}catch{res(null);return;}
+    const ov=document.createElement('div');
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:8px;box-sizing:border-box';
+    const hint=document.createElement('div');
+    hint.style.cssText='color:#fff;font:600 14px system-ui,sans-serif;text-align:center;max-width:95vw';
+    hint.textContent='Drag a box around just the VIN, then tap Read VIN';
+    const cv=document.createElement('canvas');
+    const sc=Math.min((innerWidth-16)/bmp.width,(innerHeight-150)/bmp.height);
+    cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+    cv.style.cssText='touch-action:none;max-width:100%;background:#222';
+    const g=cv.getContext('2d');
+    let r=null,start=null;
+    const draw=()=>{
+      g.clearRect(0,0,cv.width,cv.height);g.drawImage(bmp,0,0,cv.width,cv.height);
+      if(r){g.fillStyle='rgba(0,0,0,.45)';g.fillRect(0,0,cv.width,r.y);g.fillRect(0,r.y+r.h,cv.width,cv.height-r.y-r.h);g.fillRect(0,r.y,r.x,r.h);g.fillRect(r.x+r.w,r.y,cv.width-r.x-r.w,r.h);g.strokeStyle='#22c3e6';g.lineWidth=3;g.strokeRect(r.x,r.y,r.w,r.h);}
+    };
+    draw();
+    const pos=e=>{const b=cv.getBoundingClientRect();return {x:Math.max(0,Math.min(cv.width,(e.clientX-b.left)*cv.width/b.width)),y:Math.max(0,Math.min(cv.height,(e.clientY-b.top)*cv.height/b.height))};};
+    cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);start=pos(e);r=null;go.disabled=true;});
+    cv.addEventListener('pointermove',e=>{if(!start)return;const p=pos(e);r={x:Math.min(start.x,p.x),y:Math.min(start.y,p.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};draw();});
+    const endDrag=()=>{start=null;go.disabled=!(r&&r.w>20&&r.h>8);};
+    cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+    const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
+    const mkb=(txt,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.style.cssText='padding:12px 16px;font-size:15px';b.onclick=fn;bar.appendChild(b);return b;};
+    const done=v=>{ov.remove();res(v);};
+    const go=mkb('Read VIN',()=>done({rect:{x:r.x/sc,y:r.y/sc,w:r.w/sc,h:r.h/sc}}));go.disabled=true;
+    mkb('Read whole photo',()=>done({auto:true})).className='sec';
+    mkb('Cancel',()=>done(null)).className='sec';
+    ov.append(hint,cv,bar);document.body.appendChild(ov);
+  });
+}
+async function scanVinCrop(file,rc,say){
+  let bmp;try{bmp=await createImageBitmap(file);}catch{say('Could not open that photo.');return null;}
+  say('Reading the selected area…');
+  const long=Math.max(rc.w,rc.h),sc=Math.min(5,Math.max(1,1800/long));
+  const w=Math.round(rc.w*sc),h=Math.round(rc.h*sc),pad=Math.round(Math.min(w,h)*0.25)+12;
+  const tiny=document.createElement('canvas');tiny.width=tiny.height=1;
+  const tg=tiny.getContext('2d');tg.drawImage(bmp,rc.x,rc.y,rc.w,rc.h,0,0,1,1);
+  const px=tg.getImageData(0,0,1,1).data,avg='rgb('+px[0]+','+px[1]+','+px[2]+')';
+  const mk=(filt,rot)=>{
+    const iw=w+2*pad,ih=h+2*pad,side=rot%180!==0,cw=side?ih:iw,ch=side?iw:ih;
+    const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+    const g=cv.getContext('2d');g.filter=filt;g.translate(cw/2,ch/2);g.rotate(rot*Math.PI/180);
+    g.fillStyle=avg;g.fillRect(-iw/2,-ih/2,iw,ih);
+    g.drawImage(bmp,rc.x,rc.y,rc.w,rc.h,-w/2,-h/2,w,h);return cv;
+  };
+  const rots=rc.h>rc.w*1.3?[90,270]:[0,180];
+  const filts=['grayscale(1) contrast(1.6)','grayscale(1) invert(1) contrast(1.6)','grayscale(1) contrast(3) brightness(1.2)','grayscale(1) invert(1) contrast(3) brightness(1.2)'];
+  const reads=[];
+  try{
+    await loadScript(TESS_URL);
+    const worker=await Tesseract.createWorker('eng');
+    await worker.setParameters({tessedit_char_whitelist:VIN_CHARS});
+    outer:for(const rot of rots){
+      for(const filt of filts){
+        for(const psm of ['7','6']){
+          await worker.setParameters({tessedit_pageseg_mode:psm});
+          const {data:{text}}=await worker.recognize(mk(filt,rot));
+          const c=vinNorm(text);
+          if(c.length===17&&VIN_RE.test(c)){
+            const x=vinFix(c);
+            if(x){await worker.terminate();return {vin:x,how:'text'};}
+            reads.push(c);
+          }else if(c.length>17){
+            for(let i=0;i+17<=c.length;i++){const q=c.slice(i,i+17);if(vinCheckOk(q)){await worker.terminate();return {vin:q,how:'text'};}}
+          }
+        }
+      }
+      if(reads.length>=3)break outer;
+    }
+    await worker.terminate();
+  }catch(e){console.warn(e);say('Text reading needs an internet connection.');return null;}
+  if(!reads.length)return null;
+  let v='';
+  for(let i=0;i<17;i++){const cnt={};reads.forEach(x=>cnt[x[i]]=(cnt[x[i]]||0)+1);v+=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];}
+  const fx=vinFix(v);
+  return {vin:fx||v,how:'text'};
+}
 async function scanVinFile(file,say){
   let bmp;try{bmp=await createImageBitmap(file);}catch{say('Could not open that photo.');return null;}
   let weak=null;
@@ -865,11 +948,11 @@ async function scanVinFile(file,say){
       const g=cv.getContext('2d');g.filter=filter;g.translate(cw/2,ch/2);g.rotate(rot*Math.PI/180);g.drawImage(bmp,-w/2,-h/2,w,h);
       return cv;
     };
-    await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+    await loadScript(TESS_URL);
     const worker=await Tesseract.createWorker('eng');
-    await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -:'});
-    const F1='grayscale(1) contrast(1.5)',F2='grayscale(1)',F3='grayscale(1) contrast(2) brightness(1.1)';
-    const passes=[[0,'11',F1],[0,'6',F2],[90,'11',F1],[270,'11',F1],[180,'11',F1],[0,'4',F3]];
+    await worker.setParameters({tessedit_char_whitelist:VIN_CHARS+' -:'});
+    const F1='grayscale(1) contrast(1.5)',F2='grayscale(1)',F3='grayscale(1) contrast(2) brightness(1.1)',F4='grayscale(1) invert(1) contrast(1.5)';
+    const passes=[[0,'11',F1],[0,'6',F2],[90,'11',F1],[270,'11',F1],[180,'11',F1],[0,'4',F3],[0,'11',F4]];
     let n=0;
     for(const [rot,psm,filt] of passes){
       n++;
@@ -889,11 +972,14 @@ const vinFile=document.createElement('input');
 vinFile.type='file';vinFile.accept='image/*';vinFile.setAttribute('capture','environment');vinFile.hidden=true;document.body.appendChild(vinFile);
 vinFile.addEventListener('change',async()=>{
   const f=vinFile.files[0];vinFile.value='';if(!f||!vinTarget)return;
-  const el=vinTarget,say=vinSay;say('Reading photo…');
-  const r=await scanVinFile(f,say);
-  if(!r||!r.vin){say("Couldn't find a VIN in that photo. Move closer so the VIN fills the frame, avoid glare, or type it in.");return;}
+  const el=vinTarget,say=vinSay;
+  const ch=await cropDialog(f);
+  if(!ch){say('');return;}
+  say('Reading photo…');
+  const r=ch.auto?await scanVinFile(f,say):await scanVinCrop(f,ch.rect,say);
+  if(!r||!r.vin){say("Couldn't read a VIN. Draw the box tighter around just the VIN characters, or retake the photo closer with less glare, or type it in.");return;}
   el.value=r.vin;el.dataset.auto='';
-  say((r.how==='barcode'?'VIN read from barcode':'VIN found in the text')+'. You can edit it.');
+  say((r.how==='barcode'?'VIN read from barcode':'VIN read from text')+'. You can edit it.');
   el.dispatchEvent(new Event('change'));
   if(!vinCheckOk(r.vin))alert('VIN read as '+r.vin+', but its check digit does not match, so a character may be misread. Please compare it with the vehicle and correct it if needed.');
 });
