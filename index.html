@@ -929,11 +929,13 @@ async function scanVinAI(file,rc,say){
   throw lastErr||new Error('AI failed');
 }
 function aiMsg(e){
-  const m=String((e&&(e.code||''))+' '+((e&&e.message)||e));
-  if(/app.?check|403|permission|forbidden|api.?not.?enabled|has not been used/i.test(m))return 'Google AI refused the request. Turn on Firebase AI Logic, then add your App Check site key in Settings.';
-  if(/429|quota|resource.?exhaust|rate/i.test(m))return 'The free Google AI limit was reached for now.';
-  if(/network|fetch|failed to load|offline/i.test(m))return 'Could not reach Google AI.';
-  return 'Google AI could not be used.';
+  const raw=String((e&&e.code)||'')+' '+String((e&&e.message)||e);
+  const detail=' [Details: '+raw.replace(/\s+/g,' ').trim().slice(0,160)+']';
+  let m='Google AI could not be used.';
+  if(/app.?check|403|permission|forbidden|api.?not.?enabled|has not been used|token/i.test(raw))m='Google AI refused the request (App Check or AI Logic setup).';
+  else if(/429|quota|resource.?exhaust|rate/i.test(raw))m='The free Google AI limit was reached for now.';
+  else if(/network|fetch|failed to load|offline|import/i.test(raw))m='Could not load or reach Google AI.';
+  return m+detail;
 }
 
 function cropDialog(file){
@@ -1017,7 +1019,8 @@ async function scanVinCrop(file,rc,say){
   let v='';
   for(let i=0;i<17;i++){const cnt={};reads.forEach(x=>cnt[x[i]]=(cnt[x[i]]||0)+1);v+=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];}
   const fx=vinFix(v);
-  return {vin:fx||v,how:'text'};
+  if(fx)return {vin:fx,how:'text'};
+  return {vin:'',guess:v};
 }
 async function scanVinFile(file,say){
   let bmp;try{bmp=await createImageBitmap(file);}catch{say('Could not open that photo.');return null;}
@@ -1027,7 +1030,7 @@ async function scanVinFile(file,say){
       let fm=await BarcodeDetector.getSupportedFormats();
       fm=fm.filter(f=>['code_39','code_128','data_matrix','qr_code','pdf417'].includes(f));
       const codes=await new BarcodeDetector({formats:fm}).detect(bmp);
-      for(const b of codes){const r=vinFromText(b.rawValue);if(r&&r.ok)return {vin:r.vin,how:'barcode'};if(r&&!weak)weak={vin:r.vin,how:'barcode'};}
+      for(const b of codes){const r=vinFromText(b.rawValue);if(r&&r.ok)return {vin:r.vin,how:'barcode'};if(r&&!weak)weak={vin:'',guess:r.vin};}
     }catch(e){console.warn(e);}
   }
   say('Reading the text on the photo (first time can take a moment)…');
@@ -1053,7 +1056,7 @@ async function scanVinFile(file,say){
       const {data:{text}}=await worker.recognize(mkCanvas(filt,rot));
       const r=vinFromText(text);
       if(r&&r.ok){await worker.terminate();return {vin:r.vin,how:'text'};}
-      if(r&&!weak)weak={vin:r.vin,how:'text'};
+      if(r&&!weak)weak={vin:'',guess:r.vin};
     }
     await worker.terminate();
   }catch(e){console.warn(e);if(!weak){say('Text reading needs an internet connection.');return null;}}
@@ -1072,10 +1075,14 @@ vinFile.addEventListener('change',async()=>{
   if(localStorage.getItem('aiScan')!=='0'&&navigator.onLine!==false){
     try{r=await scanVinAI(f,ch.auto?null:ch.rect,say);if(!r)aiNote='Google AI could not see a VIN there.';}
     catch(e){console.warn(e);aiNote=aiMsg(e);}
-    if(!r)say(aiNote+' Trying the built-in reader…');
+    if(!r){say(aiNote+' Trying the built-in reader…');if(aiNote.includes('[Details'))await new Promise(z=>setTimeout(z,1500));}
   }
   if(!r)r=ch.auto?await scanVinFile(f,say):await scanVinCrop(f,ch.rect,say);
-  if(!r||!r.vin){say((aiNote?aiNote+' ':'')+"Couldn't read a VIN. Draw the box tighter around just the VIN characters, or retake the photo closer with less glare, or type it in.");return;}
+  if(!r||!r.vin){
+    const g=r&&r.guess?' Best guess (not valid, not filled in): '+r.guess+'.':'';
+    say((aiNote?aiNote+' ':'')+"Couldn't read a valid VIN."+g+" Draw the box tighter around just the VIN, or type it in.");
+    return;
+  }
   el.value=r.vin;el.dataset.auto='';
   const how=r.how==='ai'?'VIN read by Google AI':r.how==='barcode'?'VIN read from barcode':'VIN read by the built-in reader';
   say(how+'. You can edit it.'+(aiNote&&r.how!=='ai'?' ('+aiNote+')':''));
@@ -1267,7 +1274,7 @@ function renderData(){
   if(!rows){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=5;
     td.style.cssText='padding:14px;color:#888';td.textContent='Nothing saved yet. Entries are added when you save or print an invoice.';tr.appendChild(td);body.appendChild(tr);}
   const hd=[...document.querySelectorAll('#dataHead th')].map(h=>h.textContent);
-  document.querySelectorAll('#dataBody tr').forEach(r=>[...r.children].forEach((c,i)=>{if(hd[i]&&!c.colSpan||hd[i]&&c.colSpan===1)c.dataset.label=hd[i];}));
+  document.querySelectorAll('#dataBody tr').forEach(r=>[...r.children].forEach((c,i)=>{if(hd[i]&&c.colSpan===1)c.dataset.label=hd[i];}));
 }
 
 /* ---------- catalog ---------- */
