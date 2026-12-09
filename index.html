@@ -110,6 +110,26 @@
   #catDlg.lab .pnCol{display:none}
   #pdfBusy{position:fixed;inset:0;background:#000a;color:#fff;display:none;align-items:center;justify-content:center;font-size:18px;z-index:200}
   @media(max-width:640px){.grid,.grid3,.meta{grid-template-columns:1fr}.banner{flex-direction:column;align-items:flex-start;gap:10px}.brand input{width:100%}}
+  @media(max-width:640px){
+    #drawer{width:100%;border-left:0}
+    #drawer header{padding:10px 14px}
+    #drawer header button{font-size:30px;min-width:48px;min-height:48px}
+    #drawer .content{padding:10px 12px 40px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+    #drawer section{margin-bottom:10px;border:1px solid #d5dae1;border-radius:8px;padding:0 12px 10px;background:#fafbfc}
+    #drawer h4{margin:0 -12px 8px;padding:15px 12px;font-size:13px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none;border-bottom:1px solid #d5dae1}
+    #drawer h4::after{content:'\25BE';font-size:18px;transition:transform .2s}
+    #drawer section.collapsed{padding-bottom:0}
+    #drawer section.collapsed h4{margin-bottom:0;border-bottom:0}
+    #drawer section.collapsed h4::after{transform:rotate(-90deg)}
+    #drawer section.collapsed>*:not(h4){display:none}
+    #drawer button,#drawer select{min-height:46px}
+    #drawer input,#drawer textarea,#drawer select{font-size:16px;min-height:46px}
+    #drawer .chk input{width:24px;height:24px;min-height:0}
+    #drawer .chk{padding:6px 0}
+    #drawer button.full{margin:6px 0}
+    #drawer .hint{font-size:13px;line-height:1.4}
+    #drawer .seg button{min-height:46px}
+  }
   @media print{body{background:#fff;padding:0}.bar,#drawer,#overlay,.noprint{display:none!important}#invoice{box-shadow:none}
     input,textarea,select{border-color:transparent;appearance:none}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -131,31 +151,6 @@
 <aside id="drawer" aria-hidden="true">
   <header><h2>⚙ Settings</h2><button onclick="toggleDrawer(false)" aria-label="Close settings">×</button></header>
   <div class="content">
-    <section>
-      <h4>Cloud sync (Firebase)</h4>
-      <div id="syncStatus">Cloud sync is off.</div>
-      <div id="syncWho" class="hint"></div>
-      <button class="full" onclick="Sync.googleSignIn()">Sign in with Google</button>
-      <div class="hint" style="margin:8px 0 2px">or use email</div>
-      <label>Your email</label>
-      <input id="syncEmail" type="email" placeholder="you@example.com" autocomplete="email">
-      <label>Password (6+ characters)</label>
-      <input id="syncPass" type="password" placeholder="Password" autocomplete="current-password">
-      <button class="full" style="margin-top:8px" onclick="Sync.passSignIn()">Sign in with password</button>
-      <button class="sec full" onclick="Sync.passCreate()">Create account with this email and password</button>
-      <button class="sec full" onclick="Sync.passReset()">Forgot password? Email me a reset link</button>
-      <button class="sec full" onclick="Sync.sendLink()">✉ Send sign-in link instead (no password)</button>
-      <button class="sec full" onclick="Sync.syncNow()">🔄 Sync now</button>
-      <button class="sec full" onclick="Sync.signOut()">Sign out of this device</button>
-      <details>
-        <summary>Firebase connection settings</summary>
-        <p class="hint">Paste the <b>firebaseConfig</b> block from your Firebase project (Project settings &rarr; Your apps &rarr; Web app).</p>
-        <textarea id="fbCfg" rows="8" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }'></textarea>
-        <button class="sec full" onclick="Sync.saveConfig()">Save connection</button>
-        <button class="sec full" onclick="Sync.disconnect()">Disconnect &amp; turn sync off</button>
-      </details>
-      <p class="hint">Signing in with the emailed link works on https web addresses, not on a file opened from your computer.</p>
-    </section>
     <section>
       <h4>Invoice type</h4>
       <div class="seg">
@@ -212,6 +207,31 @@
       <button class="sec full" onclick="exportBackup()">⬇ Export backup</button>
       <button class="sec full" onclick="document.getElementById('importFile').click()">⬆ Import backup</button>
       <p class="hint">Backups include invoices, customers, vehicles and the catalog.</p>
+    </section>
+    <section id="syncSec">
+      <h4>Account &amp; cloud sync</h4>
+      <div id="syncStatus">Cloud sync is off.</div>
+      <div id="syncWho" class="hint"></div>
+      <button class="full" onclick="Sync.googleSignIn()">Sign in with Google</button>
+      <div class="hint" style="margin:8px 0 2px">or use email</div>
+      <label>Your email</label>
+      <input id="syncEmail" type="email" placeholder="you@example.com" autocomplete="email">
+      <label>Password (6+ characters)</label>
+      <input id="syncPass" type="password" placeholder="Password" autocomplete="current-password">
+      <button class="full" style="margin-top:8px" onclick="Sync.passSignIn()">Sign in with password</button>
+      <button class="sec full" onclick="Sync.passCreate()">Create account with this email and password</button>
+      <button class="sec full" onclick="Sync.passReset()">Forgot password? Email me a reset link</button>
+      <button class="sec full" onclick="Sync.sendLink()">✉ Send sign-in link instead (no password)</button>
+      <button class="sec full" onclick="Sync.syncNow()">🔄 Sync now</button>
+      <button class="sec full" onclick="Sync.signOut()">Sign out of this device</button>
+      <details>
+        <summary>Firebase connection settings</summary>
+        <p class="hint">Paste the <b>firebaseConfig</b> block from your Firebase project (Project settings &rarr; Your apps &rarr; Web app).</p>
+        <textarea id="fbCfg" rows="8" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }'></textarea>
+        <button class="sec full" onclick="Sync.saveConfig()">Save connection</button>
+        <button class="sec full" onclick="Sync.disconnect()">Disconnect &amp; turn sync off</button>
+      </details>
+      <p class="hint">Signing in with the emailed link works on https web addresses, not on a file opened from your computer.</p>
     </section>
   </div>
 </aside>
@@ -729,6 +749,16 @@ function ownerLookup(){
 ['vPlate','vVin'].forEach(id=>$(id).addEventListener('change',ownerLookup));
 $('cName').addEventListener('input',()=>{if($('cName').value.trim())$('vehOwners').textContent='';});
 
+/* ---------- settings: mobile accordion ---------- */
+const mobMQ=matchMedia('(max-width:640px)');
+document.querySelectorAll('#drawer section').forEach(sec=>{
+  const h=sec.querySelector('h4');if(!h)return;
+  h.addEventListener('click',()=>{if(mobMQ.matches)sec.classList.toggle('collapsed');});
+});
+function mobCollapse(){document.querySelectorAll('#drawer section').forEach((sec,i)=>sec.classList.toggle('collapsed',mobMQ.matches&&i!==0));}
+mobCollapse();
+if(mobMQ.addEventListener)mobMQ.addEventListener('change',mobCollapse);
+
 /* ---------- VIN scan (barcode, then printed text) ---------- */
 const VIN_TR={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
 function vinCheckOk(v){
@@ -1140,7 +1170,13 @@ $('propName').addEventListener('input',()=>{LS.set('pref_propName',$('propName')
 function toggleDrawer(open){
   $('drawer').classList.toggle('open',open);$('overlay').classList.toggle('open',open);
   $('drawer').setAttribute('aria-hidden',!open);
-  if(open){updateDataCount();$('defRate').focus({preventScroll:true});const c=document.querySelector('#drawer .content');if(c)c.scrollTop=0;}else if(!catDlg.open&&!dataDlg.open)$('gearBtn').focus();
+  if(open){updateDataCount();const c=document.querySelector('#drawer .content');
+    if(mobMQ.matches){
+      const k=($('syncBadge')||{dataset:{}}).dataset.k,ss=$('syncSec'),need=ss&&(k==='out'||k==='err');
+      if(need)ss.classList.remove('collapsed');
+      if(c)c.scrollTop=need?ss.getBoundingClientRect().top-c.getBoundingClientRect().top+c.scrollTop-10:0;
+    }else{$('defRate').focus({preventScroll:true});if(c)c.scrollTop=0;}
+  }else if(!catDlg.open&&!dataDlg.open)$('gearBtn').focus();
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('drawer').classList.contains('open'))toggleDrawer(false);});
 
