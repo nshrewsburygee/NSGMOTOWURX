@@ -240,18 +240,30 @@
   input[type=date]{min-width:0;max-width:100%}
   td.pn{width:100px}
   th.cn,td.cn{width:118px}
+  th.cc,td.cc{width:84px}
+  td.cc input{text-align:right;background:#fffbe6}
   .cond{font-size:13px;padding:6px 4px}
   .nopn .cn{display:none}
   th.cq,td.cq{width:64px}
   th.cp,td.cp{width:92px}
   th.ct,td.ct{width:92px}
   .totals input{width:68px}
+  body[data-use=helper] .biz-only,body[data-use=helper] .cn,body[data-use=helper] .fOo,body[data-use=helper] .fAu{display:none!important}
+  body[data-use=business] .help-only{display:none!important}
+  .mine{margin-top:18px;padding:10px 12px;border:1px dashed #b9c2cc;border-radius:6px;background:#fafbfc}
+  .mine h3{margin:0 0 8px;border:0;padding:0;font-size:12px;color:#555;letter-spacing:1px}
+  .mine .mg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+  .mine .mg>div{font-size:11px;color:#666;text-transform:uppercase}
+  .mine .mg b{display:block;font-size:17px;color:#111;text-transform:none}
+  .mine .oop b{color:#c33}
   #estWarn{display:none;font-size:12px;border-radius:4px;padding:6px 8px;margin-top:6px;background:#eef6fb;color:#12506b;border:1px solid #b8d9ea;line-height:1.35}
   #estWarn.bad{background:#fde8e8;color:#9b1c1c;border-color:#f5a3a3}
+  #vehHist a{color:var(--accent);font-weight:600}
   body[data-doc=estimate] .inv-only,body[data-doc=estimate] .wo-only{display:none!important}
   body:not([data-doc=estimate]) .est-only{display:none!important}
   #histSum{font-size:12px;color:#555;margin:0 0 8px}
-  #defRate,#hstNo{width:110px}
+  #sumDlg table th.r,#sumDlg table td.r{text-align:right}
+  #defRate{width:110px}
   #hstNo{width:200px}
   #dataDlg .vehT .newrow td:nth-child(2) input{width:calc(100% - 44px);display:inline-block;vertical-align:middle}
   #dataDlg .vehT .newrow td:nth-child(2) .scanic{vertical-align:middle;margin-left:4px;height:32px}
@@ -266,6 +278,7 @@
     #logoImg{height:64px}
     .grid,.grid3,.meta{grid-template-columns:minmax(0,1fr)}
     .grid>div,.grid3>div,.meta>div{min-width:0}
+    .mine .mg{grid-template-columns:1fr 1fr}
     #vehGrid:not(.prop) .fV{order:1;flex:1 1 100%}
     #vehGrid:not(.prop) .fP{order:2;flex:0 0 120px}
     #vehGrid:not(.prop) .fO{order:3;flex:1 1 100px}
@@ -283,13 +296,16 @@
     #invoice .nopn td.pn,#invoice .nopn td.cn{display:none}
     #invoice tbody td.pn{grid-column:1/3;order:1}
     #invoice tbody td.cn{grid-column:3/5;order:2}
+    body[data-use=helper] #invoice tbody td.pn{grid-column:1/-1}
     #invoice tbody td:not([class]){grid-column:1/-1;order:3}
     #invoice tbody td.cq,#invoice tbody td.cp,#invoice tbody td.ct{order:4}
-    #invoice tbody td.noprint{grid-column:4;order:4}
-    #invoice tbody td.cq::before,#invoice tbody td.cp::before,#invoice tbody td.ct::before{display:block;font-size:10px;color:#666;text-transform:uppercase;text-align:left}
+    #invoice tbody td.noprint:last-child{grid-column:4;order:4}
+    #invoice tbody td.cc{grid-column:1/3;order:5;margin-top:4px}
+    #invoice tbody td.cq::before,#invoice tbody td.cp::before,#invoice tbody td.ct::before,#invoice tbody td.cc::before{display:block;font-size:10px;color:#666;text-transform:uppercase;text-align:left}
     #invoice tbody td.cq::before{content:'Qty'}
     #invoice tbody td.cp::before{content:'Unit price'}
     #invoice tbody td.ct::before{content:'Total'}
+    #invoice tbody td.cc::before{content:'My cost (each)'}
     #labT tbody td.cq::before{content:'Hours'}
     #labT tbody td.cp::before{content:'Rate'}
     #invoice tbody td.ct{text-align:right;padding-bottom:8px!important}
@@ -331,7 +347,7 @@
   </div>
   <div class="actions">
     <div class="grp nav"><button class="sec" onclick="openHistory()">Saved</button><button class="sec" onclick="newInvoice()">New</button><button class="sec" onclick="newInvoice('estimate')">+ Estimate</button></div>
-    <div class="grp main"><button class="good est-only" onclick="convertDoc('workorder')">Make Work Order</button><button class="good wo-only" onclick="convertDoc('invoice')">Complete → Invoice</button><button class="sec inv-only" onclick="convertDoc('workorder')">Reopen</button><button class="savebtn" onclick="saveRecord()">Save</button></div>
+    <div class="grp main"><button class="good est-only" onclick="convertDoc('workorder')">Make Job</button><button class="good wo-only" onclick="convertDoc('invoice')"><span class="biz-only">Complete → Invoice</span><span class="help-only">Mark job done</span></button><button class="sec inv-only" onclick="convertDoc('workorder')">Reopen</button><button class="savebtn" onclick="saveRecord()">Save</button></div>
     <div class="grp out"><button class="sec" onclick="savePDF()">PDF</button><button class="sec" onclick="emailPDF()">Email</button><button class="sec" onclick="printPDF()">Print</button></div>
   </div>
 </div>
@@ -340,6 +356,14 @@
 <aside id="drawer" aria-hidden="true">
   <header><h2>⚙ Settings</h2><button onclick="toggleDrawer(false)" aria-label="Close settings">×</button></header>
   <div class="content">
+    <section>
+      <h4>How you use this</h4>
+      <div class="seg">
+        <button id="useHelper" onclick="applyUse('helper',true)">🤝 Helping hand</button>
+        <button id="useBiz" onclick="applyUse('business',true)">🏢 Business</button>
+      </div>
+      <p class="hint">Helping hand keeps it simple: job records, parts you paid for, and what you are still out of pocket. Business adds the Ontario repair-invoice items: part condition, warranty, odometer out, date authorized and your HST number.</p>
+    </section>
     <section>
       <h4>Invoice type</h4>
       <div class="seg">
@@ -373,12 +397,12 @@
       </div>
       <p class="hint">Only ticked types appear in the invoice's payment dropdown and in the "Accepted payment" line.</p>
     </section>
-    <section>
+    <section class="biz-only">
       <h4>Business</h4>
       <label>HST / GST registration #</label>
       <input id="hstNo" placeholder="123456789 RT0001" autocomplete="off">
       <label>Default warranty terms</label>
-      <textarea id="defWarranty" rows="3" placeholder="Used on every new work order"></textarea>
+      <textarea id="defWarranty" rows="3" placeholder="Used on every new job"></textarea>
       <p class="hint">The HST number prints under your address. Ontario requires warranty terms on repair invoices.</p>
     </section>
     <section>
@@ -488,19 +512,20 @@
       <div class="fAu"><label data-k="v8">Date authorized</label><input type="date" id="vAuth"></div>
       <div class="fI"><label data-k="v5">Date In</label><input type="date" id="vIn"></div>
       <div class="fU"><label data-k="v6">Date Out</label><input type="date" id="vOut"></div>
-      <div class="fE"><label>Estimate / max ($)</label><input id="estimate" type="number" step="0.01" min="0" inputmode="decimal"></div>
+      <div class="fE"><label>Estimate ($)</label><input id="estimate" type="number" step="0.01" min="0" inputmode="decimal"></div>
     </div>
+    <div class="vinmsg noprint" id="vehHist"></div>
 
     <h3 data-k="secS">Services Rendered</h3>
     <textarea id="services" rows="4" data-ph="phS"></textarea>
 
     <h3 data-k="secP">Parts</h3>
-    <table id="partsT"><thead><tr><th class="pn">Part #</th><th>Description</th><th class="cn">Condition</th><th class="r cq">Qty</th><th class="r cp">Unit Price</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
-    <button class="sec addrow noprint" data-k="addP" onclick="addPart()">+ Add part</button>
+    <table id="partsT"><thead><tr><th class="pn">Part #</th><th>Description</th><th class="cn">Condition</th><th class="r cq">Qty</th><th class="r cp">Unit Price</th><th class="r ct">Total</th><th class="int cc noprint">My cost</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
+    <button class="sec addrow noprint" data-k="addP" onclick="addPart()">+ Add part</button> <button class="sec addrow noprint" onclick="priceAtCost()">Charge parts at my cost</button>
 
     <h3>Labour</h3>
     <table id="labT"><thead><tr><th>Description</th><th class="r cq">Hours</th><th class="r cp">Rate</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
-    <button class="sec addrow noprint" onclick="addLab()">+ Add labour</button>
+    <button class="sec addrow noprint" onclick="addLab()">+ Add labour</button> <button class="sec addrow noprint" onclick="labFree()">Labour: no charge</button>
 
     <div class="meta">
       <div>
@@ -508,10 +533,10 @@
         <label>Payment method</label>
         <select id="payMethod"></select>
         <div class="accept" id="acceptLine"></div>
-        <h3>Warranty</h3>
-        <textarea id="warranty" rows="2" placeholder="Warranty on parts and labour"></textarea>
+        <h3 class="biz-only">Warranty</h3>
+        <textarea id="warranty" class="biz-only" rows="2" placeholder="Warranty on parts and labour"></textarea>
         <h3>Notes</h3>
-        <textarea id="notes" rows="3" placeholder="Recommendations, thank you..."></textarea>
+        <textarea id="notes" rows="3" placeholder="What was done, recommendations, thank you..."></textarea>
       </div>
       <div class="totals">
         <div><span id="lblParts">Parts</span><span id="tParts">$0.00</span></div>
@@ -527,6 +552,18 @@
       </div>
     </div>
 
+    <div class="mine noprint">
+      <h3>My records (never printed)</h3>
+      <div class="mg">
+        <div>Parts I paid for<b id="mCost">$0.00</b></div>
+        <div>Paid back so far<b id="mPaid">$0.00</b></div>
+        <div class="oop">Still out of pocket<b id="mOop">$0.00</b></div>
+        <div>Free labour<b id="mFree">0 h</b></div>
+      </div>
+      <label>Bought at / receipt #s</label>
+      <input id="receipts" placeholder="e.g. Canadian Tire #4471, NAPA invoice 88213">
+    </div>
+
     <div class="sig"><div>Customer signature</div><div id="authBy">Authorized by NSG Moto Wurx</div></div>
     <div class="foot" id="thanks">Thank you for choosing NSG Moto Wurx!</div>
   </div>
@@ -534,7 +571,7 @@
 
 <div class="bar bottom noprint">
   <div class="actions">
-    <div class="grp main"><button class="good est-only" onclick="convertDoc('workorder')">Make Work Order</button><button class="good wo-only" onclick="convertDoc('invoice')">Complete → Invoice</button><button class="sec inv-only" onclick="convertDoc('workorder')">Reopen</button><button class="savebtn" onclick="saveRecord()">Save</button></div>
+    <div class="grp main"><button class="good est-only" onclick="convertDoc('workorder')">Make Job</button><button class="good wo-only" onclick="convertDoc('invoice')"><span class="biz-only">Complete → Invoice</span><span class="help-only">Mark job done</span></button><button class="sec inv-only" onclick="convertDoc('workorder')">Reopen</button><button class="savebtn" onclick="saveRecord()">Save</button></div>
     <div class="grp out"><button class="sec" onclick="savePDF()">PDF</button><button class="sec" onclick="emailPDF()">Email</button><button class="sec" onclick="printPDF()">Print</button></div>
   </div>
 </div>
@@ -544,11 +581,11 @@
 <dialog id="hist">
   <div style="display:flex;justify-content:space-between;align-items:center">
     <h2 style="margin:0">Saved work orders &amp; invoices</h2>
-    <div style="display:flex;gap:6px"><button class="sec" onclick="openExport()">Export PDFs</button><button class="sec" onclick="hist.close()">Close</button></div>
+    <div style="display:flex;gap:6px"><button class="sec" onclick="openSummary()">Summary</button><button class="sec" onclick="openExport()">Export PDFs</button><button class="sec" onclick="hist.close()">Close</button></div>
   </div>
   <input id="histSearch" placeholder="Search by invoice #, customer, vehicle / property..." oninput="renderHistory()" style="margin:10px 0">
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-    <select id="histFilter" onchange="renderHistory()" style="flex:1 1 150px;width:auto"><option value="">All</option><option value="estimate">Estimates</option><option value="workorder">Open work orders</option><option value="invoice">Completed invoices</option><option value="unpaid">Unpaid invoices</option></select>
+    <select id="histFilter" onchange="renderHistory()" style="flex:1 1 150px;width:auto"><option value="">All</option><option value="estimate">Estimates</option><option value="workorder">Open jobs</option><option value="invoice">Finished</option><option value="unpaid">Not paid up</option></select>
     <select id="histPeriod" onchange="renderHistory()" style="flex:1 1 150px;width:auto"><option value="">All dates</option><option value="m0">This month</option><option value="m1">Last month</option><option value="y0">This year</option><option value="y1">Last year</option></select>
   </div>
   <div id="histSum"></div>
@@ -598,8 +635,9 @@
 
 <script>
 const $=id=>document.getElementById(id);
+try{document.body.dataset.use=JSON.parse(localStorage.getItem('pref_useMode'))||'helper';}catch(e){document.body.dataset.use='helper';}
 const money=n=>'$'+(n||0).toFixed(2);
-const FIELDS=['docStatus','shopInfo','invNo','invDate','terms','cName','cPhone','cEmail','cAddr','vYMM','vVin','vPlate','vOdo','vOdoOut','vAuth','estimate','vIn','vOut','services','notes','warranty','discType','discVal','supplies','taxRate','paid'];
+const FIELDS=['docStatus','shopInfo','invNo','invDate','terms','cName','cPhone','cEmail','cAddr','vYMM','vVin','vPlate','vOdo','vOdoOut','vAuth','estimate','vIn','vOut','services','notes','warranty','receipts','discType','discVal','supplies','taxRate','paid'];
 const LS={
   get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},
   set:(k,v)=>{localStorage.setItem(k,JSON.stringify(v));Sync.local(k);},
@@ -610,7 +648,7 @@ const catDlg=$('catDlg'), dataDlg=$('dataDlg');
 const nm=s=>(s||'').trim().toLowerCase();
 
 /* ================= Cloud sync (Firebase, passwordless email link) ================= */
-const PREF_KEYS=['invCounter','pref_defRate','pref_propName','pref_shopInfo','pref_taxRate','pref_payEnabled','pref_payCustom','pref_hstNo','pref_defWarranty'];
+const PREF_KEYS=['invCounter','pref_defRate','pref_propName','pref_shopInfo','pref_taxRate','pref_payEnabled','pref_payCustom','pref_hstNo','pref_defWarranty','pref_useMode'];
 const COLS=['invoices','customers','vehicles','catalog','meta'];
 const enc=s=>encodeURIComponent(s);
 const Gate={
@@ -748,6 +786,7 @@ const Sync={
     if(g('pref_taxRate')!==null)$('taxRate').value=g('pref_taxRate');
     if(g('pref_hstNo')!==null)$('hstNo').value=g('pref_hstNo');
     if(g('pref_defWarranty')!==null)$('defWarranty').value=g('pref_defWarranty');
+    if(g('pref_useMode')!==null)applyUse(g('pref_useMode'),false);
     applyLogo();refreshCustomers();refreshCatalogLists();refreshVehLists();updateDataCount();updateCatCount();
     renderCustVehicles(false);setBrand();calc();
     if(hist.open)renderHistory();
@@ -1482,10 +1521,10 @@ async function runExport(p){
 
 /* ---------- work order -> invoice ---------- */
 function applyDoc(){
-  const st=$('docStatus').value,wo=st==='workorder',es=st==='estimate';
+  const st=$('docStatus').value,wo=st==='workorder',es=st==='estimate',h=document.body.dataset.use!=='business';
   document.body.dataset.doc=es?'estimate':wo?'workorder':'invoice';
-  const ti=document.querySelector('#invoice .title');if(ti)ti.textContent=es?'ESTIMATE':wo?'WORK ORDER':'INVOICE';
-  const lb=$('invNo').parentElement.querySelector('label');if(lb)lb.textContent=es?'Estimate #':wo?'Work Order #':'Invoice #';
+  const ti=document.querySelector('#invoice .title');if(ti)ti.textContent=docTitle(st);
+  const lb=$('invNo').parentElement.querySelector('label');if(lb)lb.textContent=es?'Estimate #':wo?(h?'Job #':'Work Order #'):(h?'Statement #':'Invoice #');
 }
 function toast(msg,bad){
   let el=$('toast');
@@ -1498,7 +1537,7 @@ function saveRecord(){
   if(!ready())return;
   ensureUniqueNo();calc();commit();
   const no=$('invNo').value;
-  const label=({workorder:'Work order ',estimate:'Estimate '}[$('docStatus').value]||'Invoice ')+no;
+  const label=({workorder:'Job ',estimate:'Estimate '}[$('docStatus').value]||(document.body.dataset.use==='business'?'Invoice ':'Statement '))+no;
   const stored=!!LS.get('invoices',{})[no];
   const sm=$('savedMsg');
   if(!stored){sm.classList.remove('ok');sm.textContent='Not saved';toast('⚠ Could not save '+label,true);return;}
@@ -1514,11 +1553,11 @@ function saveRecord(){
 document.addEventListener('input',()=>$('savedMsg').classList.remove('ok'));
 function convertDoc(to){
   const cur=$('docStatus').value;if(cur===to)return;
-  const toInv=to==='invoice';
-  const ask=toInv?'Mark this work order complete and turn it into an invoice? It will be renumbered as an invoice.':cur==='estimate'?'Turn this estimate into a work order? It will be renumbered as a work order.':'Reopen this invoice as a work order? It will be renumbered as a work order.';
+  const toInv=to==='invoice',biz=document.body.dataset.use==='business';
+  const ask=toInv?(biz?'Mark this work order complete and turn it into an invoice? It will be renumbered as an invoice.':'Mark this job done? It becomes a statement and is renumbered.'):cur==='estimate'?'Turn this estimate into a job? It will be renumbered.':'Reopen this as a job? It will be renumbered.';
   if(!confirm(ask))return;
   if(toInv&&!ready())return;
-  if(toInv&&mode==='vehicle'){
+  if(toInv&&biz&&mode==='vehicle'){
     const issues=[];
     const miss=[...document.querySelectorAll('#partsT tbody tr')].filter(tr=>tr.querySelector('.d').value.trim()&&!tr.querySelector('.cond').value).length;
     if(miss)issues.push(miss+' part(s) with no condition (New OEM, New non-OEM, Used or Reconditioned)');
@@ -1526,7 +1565,7 @@ function convertDoc(to){
     if(!$('vOdoOut').value.trim())issues.push('Odometer out');
     if(!$('vAuth').value)issues.push('Date authorized');
     if(!$('warranty').value.trim())issues.push('Warranty terms');
-    if(issues.length&&!confirm('Ontario repair invoices should include:\n\u2022 '+issues.join('\n\u2022 ')+'\n\nContinue anyway?'))return;
+    if(issues.length&&!confirm('Ontario repair invoices should include:\n• '+issues.join('\n• ')+'\n\nContinue anyway?'))return;
   }
   const old=$('invNo').value,all=LS.get('invoices',{});
   const m=old.match(/^[A-Z]+-(\d{4})-(\d+)$/);
@@ -1540,9 +1579,9 @@ function convertDoc(to){
   if(toInv){const today=new Date().toISOString().slice(0,10);$('invDate').value=today;if(!$('vOut').value)$('vOut').value=today;}
   if(all[old]){delete all[old];LS.set('invoices',all);}else loadedExisting=false;
   calc();commit();
-  const msg=(toInv?'Converted to invoice ':cur==='estimate'?'Converted to work order ':'Reopened as work order ')+$('invNo').value;
+  const msg=(toInv?(biz?'Converted to invoice ':'Job done: '):cur==='estimate'?'Converted to job ':'Reopened as job ')+$('invNo').value;
   $('savedMsg').textContent=msg;
-  toast('\u2713 '+msg);
+  toast('✓ '+msg);
 }
 
 /* ---------- customers & vehicles manager ---------- */
@@ -1733,7 +1772,7 @@ function updateCatCount(){
   const c=getCat();
   $('catCount').textContent=Object.keys(c.parts).length+' '+MODES[mode].lblParts.toLowerCase()+' • '+Object.keys(c.labour).length+' labour items saved';
 }
-const rowArr=tr=>[tr.querySelector('.d').value,tr.querySelector('.qty').value,tr.querySelector('.num').value,(tr.querySelector('.pnin')||{}).value||'',(tr.querySelector('.cond')||{}).value||''];
+const rowArr=tr=>[tr.querySelector('.d').value,tr.querySelector('.qty').value,tr.querySelector('.num').value,(tr.querySelector('.pnin')||{}).value||'',(tr.querySelector('.cond')||{}).value||'',(tr.querySelector('.cost')||{}).value||''];
 function captureCatalog(){
   const c=getCat();
   [['#partsT','parts'],['#labT','labour']].forEach(([sel,k])=>{
@@ -1969,19 +2008,19 @@ $('logoFile').addEventListener('change',e=>{
 });
 
 /* ---------- rows ---------- */
-function row(sel,ph,desc='',q=1,p='',pn='',cond=''){
+function row(sel,ph,desc='',q=1,p='',pn='',cond='',cost=''){
   const isPart=sel==='#partsT';
   const tr=document.createElement('tr');
   tr.innerHTML=(isPart?`<td class="pn"><input class="pnin" placeholder="Part #" autocomplete="off" list="partNoList"></td>`:'')+
   `<td><input class="d" autocomplete="off"></td>${isPart?'<td class="cn"><select class="cond"><option value="">Condition…</option><option>New OEM</option><option>New non-OEM</option><option>Used</option><option>Reconditioned</option></select></td>':''}
   <td class="cq"><input class="qty" type="number" step="0.01" min="0"></td>
   <td class="cp"><input class="num" type="number" step="0.01" min="0"></td>
-  <td class="tot ct">$0.00</td>
+  <td class="tot ct">$0.00</td>${isPart?'<td class="int cc noprint"><input class="cost" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal"></td>':''}
   <td class="noprint"><button class="del" tabindex="-1" onclick="this.closest('tr').remove();calc();autosave()">×</button></td>`;
   const d=tr.querySelector('.d'),qi=tr.querySelector('.qty'),pi=tr.querySelector('.num');
   d.setAttribute('list',isPart?'partList':'labList');
   d.addEventListener('change',()=>fillFromDesc(sel,tr));
-  if(isPart){const pin=tr.querySelector('.pnin');pin.value=pn||'';pin.addEventListener('change',()=>fillFromPN(tr));const cs=tr.querySelector('.cond');if(cs)cs.value=cond||'';}
+  if(isPart){const pin=tr.querySelector('.pnin');pin.value=pn||'';pin.addEventListener('change',()=>fillFromPN(tr));const cs=tr.querySelector('.cond');if(cs)cs.value=cond||'';const ci=tr.querySelector('.cost');if(ci){ci.value=cost===undefined||cost===null?'':cost;ci.dataset.prev=ci.value;ci.addEventListener('change',()=>{const c=parseFloat(ci.value)||0,pp=parseFloat(tr.querySelector('.num').value)||0;if(c>0&&(pp===0||pp===(parseFloat(ci.dataset.prev)||0)))tr.querySelector('.num').value=c;ci.dataset.prev=ci.value;calc();autosave();});}}
   d.placeholder=ph;d.value=desc;qi.value=q;pi.value=p===''?(isPart?0:($('defRate').value||0)):p;
   document.querySelector(sel+' tbody').appendChild(tr);
   return tr;
@@ -2022,7 +2061,7 @@ function calc(){
   $('tDisc').textContent='-'+money(disc); $('tSup').textContent=money(sup); $('tTax').textContent=money(tax);
   $('tTotal').textContent=money(total); $('tPaid').textContent='-'+money(paid); $('tBal').textContent=money(Math.max(bal,0));
   applyDoc();$('stamp').style.display=(total>0&&bal<=0.004&&$('docStatus').value==='invoice')?'block':'none';
-  totals={total,bal};estCheck(total);
+  totals={total,bal};estCheck(total);mineCalc();vehHistSoon();
 }
 
 function getData(){
@@ -2033,17 +2072,17 @@ function getData(){
 }
 function setData(d){
   if(d.docType)applyMode(d.docType,false);
-  FIELDS.forEach(f=>{if(d[f]!==undefined)$(f).value=d[f];else if(['vOdoOut','vAuth','estimate','warranty'].includes(f))$(f).value='';});
+  FIELDS.forEach(f=>{if(d[f]!==undefined)$(f).value=d[f];else if(['vOdoOut','vAuth','estimate','warranty','receipts'].includes(f))$(f).value='';});
   $('docStatus').value=d.docStatus||'invoice';$('cName').dataset.prev=$('cName').value;
   ['vYMM','vVin','vPlate'].forEach(f=>delete $(f).dataset.auto);vinMsg('');
   buildPay(d.payMethod||'');
   document.querySelector('#partsT tbody').innerHTML='';
   document.querySelector('#labT tbody').innerHTML='';
-  (d.parts||[]).forEach(r=>addPart(r[0],r[1],r[2],r[3],r[4]));
+  (d.parts||[]).forEach(r=>addPart(r[0],r[1],r[2],r[3],r[4],r[5]));
   (d.labour||[]).forEach(r=>addLab(r[0],r[1],r[2]));
   if(!d.parts?.length)addPart(); if(!d.labour?.length)addLab();
   refreshVehLists();renderCustVehicles(false);checkCustDiff();
-  calc();
+  calc();vehHistSoon();
 }
 let t;
 function autosave(){
@@ -2085,7 +2124,7 @@ function refreshCustomers(){
 
 function newInvoice(kind){
   const est=kind==='estimate';
-  if(!confirm('Start a new '+(est?'estimate':'work order')+'? Unsaved entries will be cleared.'))return;
+  if(!confirm('Start a new '+(est?'estimate':'job')+'? Unsaved entries will be cleared.'))return;
   const keep=['shopInfo','taxRate'];
   FIELDS.forEach(f=>{if(!keep.includes(f)&&f!=='invNo')$(f).value=''});
   $('warranty').value=LS.get('pref_defWarranty','');
@@ -2117,12 +2156,12 @@ function renderHistory(){
     .filter(d=>{const h=[d.invNo,d.cName,d.cPhone,d.vYMM,d.vPlate,d.vVin].join(' ').toLowerCase();return !q||h.includes(q)||h.replace(/[\s\-]/g,'').includes(qc);});
   const inv=all.filter(d=>st(d)==='invoice');
   const sum=inv.reduce((a,d)=>a+(d.totalAmt||0),0),owing=inv.reduce((a,d)=>a+Math.max(d.balance||0,0),0);
-  $('histSum').textContent=all.length+' shown \u2022 '+inv.length+' invoice'+(inv.length===1?'':'s')+' totalling '+money(sum)+' \u2022 owing '+money(owing);
+  $('histSum').textContent=all.length+' shown • '+inv.length+' finished totalling '+money(sum)+' • still owing '+money(owing);
   const tag=d=>st(d)==='workorder'?' <span class="tag">OPEN</span>':st(d)==='estimate'?' <span class="tag" style="background:#6b46c1">EST</span>':'';
-  $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${tag(d)}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'\uD83C\uDFE0 ':''}${esc(d.vYMM)}${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
+  $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${tag(d)}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}${esc(d.vYMM)}${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
    <td style="text-align:right">${money(d.totalAmt)}${st(d)==='invoice'&&d.balance>0.004?' <small style="color:#c33">(owing)</small>':''}</td>
-   <td style="white-space:nowrap"><button class="addrow" onclick="loadInv('${d.invNo}')">Open</button> <button class="sec addrow" onclick="dupInv('${d.invNo}')" title="Copy into a new work order">Copy</button>${st(d)==='invoice'&&d.balance>0.004?' <button class="good addrow" style="background:#1a7f4b" onclick="markPaid(\'' + d.invNo + '\')">Paid</button>':''} <button class="del" onclick="delInv('${d.invNo}')">\u00D7</button></td></tr>`).join('')
-   ||'<tr><td colspan="6" style="padding:14px;color:#888">Nothing matches. Saved work orders, estimates and invoices appear here after you tap Save, or save, print or email a PDF.</td></tr>';
+   <td style="white-space:nowrap"><button class="addrow" onclick="loadInv('${d.invNo}')">Open</button> <button class="sec addrow" onclick="dupInv('${d.invNo}')" title="Copy into a new job">Copy</button>${st(d)==='invoice'&&d.balance>0.004?' <button class="addrow" style="background:#1a7f4b" onclick="markPaid(\''+d.invNo+'\')">Paid</button>':''} <button class="del" onclick="delInv('${d.invNo}')">×</button></td></tr>`).join('')
+   ||'<tr><td colspan="6" style="padding:14px;color:#888">Nothing matches. Jobs, estimates and statements appear here after you tap Save, or save, print or email a PDF.</td></tr>';
 }
 function loadInv(n){const d=LS.get('invoices',{})[n];if(!d)return;loadedExisting=true;setData(d);hist.close();autosave();}
 function delInv(n){if(!confirm('Delete '+n+'?'))return;const a=LS.get('invoices',{});delete a[n];LS.set('invoices',a);renderHistory();}
@@ -2206,6 +2245,10 @@ function paginate(c){
 }
 
 /* ---------- True Letter (8.5 x 11 in) PDF, drawn directly ---------- */
+function docTitle(ds){
+  const h=document.body.dataset.use!=='business';
+  return ds==='estimate'?'ESTIMATE':ds==='workorder'?(h?'JOB':'WORK ORDER'):(h?'STATEMENT':'INVOICE');
+}
 async function logoPNG(){
   const im=$('logoImg'); if(!im||!im.src)return null;
   try{
@@ -2221,6 +2264,7 @@ async function buildPDF(){
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:'pt',format:'letter',orientation:'portrait'});
   const W=612,H=792,M=40,CW=W-2*M,BOT=H-M-8;
+  const biz=document.body.dataset.use==='business';
   const T=v=>String(v==null?'':v).replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"').replace(/[\u2013\u2014]/g,'-').replace(/\u2026/g,'...').replace(/[^\t\n\x20-\x7E\u00A0-\u00FF\u2022]/g,'?');
   const val=id=>T(($(id)||{}).value||'');
   const txt=id=>T(($(id)||{}).textContent||'');
@@ -2242,11 +2286,11 @@ async function buildPDF(){
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(40);
   info.slice(0,3).forEach(l=>{doc.text(l,hx,ly);ly+=10.5;});
   const hst=val('hstNo').trim();
-  if(hst&&!val('shopInfo').includes(hst)){doc.text('HST # '+hst,hx,ly);ly+=10.5;}
+  if(biz&&hst&&!val('shopInfo').includes(hst)){doc.text('HST # '+hst,hx,ly);ly+=10.5;}
   const tag=txt('tagline');
   if(tag){doc.setFontSize(6.5);doc.setTextColor(110);doc.text(tag,hx,ly+2);}
   doc.setTextColor(0);doc.setFont('helvetica','bold');doc.setFontSize(20);
-  doc.text(isEst?'ESTIMATE':ds==='workorder'?'WORK ORDER':'INVOICE',W-M,y+20,{align:'right'});
+  doc.text(docTitle(ds),W-M,y+20,{align:'right'});
   const bw=200,bx=W-M-bw,by=y+30,rh=17;
   const noLab=T(($('invNo').parentElement.querySelector('label')||{}).textContent||'Invoice #');
   const hdr=[[noLab,val('invNo'),true],['Date',val('invDate')],['Terms',val('terms')]];
@@ -2320,6 +2364,7 @@ async function buildPDF(){
     });
   };
   const showPn=!$('partsT').classList.contains('nopn');
+  const showCond=showPn&&biz;
   const rowsOf=(sel,isPart)=>{
     const out=[];
     document.querySelectorAll(sel+' tbody tr').forEach(tr=>{
@@ -2328,14 +2373,20 @@ async function buildPDF(){
       if(!d.trim()&&!pn.trim()&&!(parseFloat(p)>0))return;
       const pr=p===''?'':parseFloat(p).toFixed(2);
       const tot=T(tr.querySelector('.tot').textContent);
-      const row=(isPart&&showPn)?[pn,d,cond,q,pr,tot]:[d,q,pr,tot];
+      let row=[d,q,pr,tot];
+      if(isPart){
+        if(showCond)row=[d,cond,q,pr,tot];
+        if(showPn)row.unshift(pn);
+      }
       out.push(row.map(T));
     });
     return out;
   };
   const mk4=h=>[{h:h[0],w:0},{h:h[1],w:52,a:'r'},{h:h[2],w:72,a:'r'},{h:h[3],w:78,a:'r'}];
-  const pth=[...document.querySelectorAll('#partsT thead th')].filter(t=>!['noprint','pn','cn'].some(c=>t.classList.contains(c))).map(t=>t.textContent);
-  const pc=showPn?[{h:'Part #',w:72},{h:'Description',w:0},{h:'Condition',w:76},{h:'Qty',w:36,a:'r'},{h:'Unit price',w:64,a:'r'},{h:'Total',w:68,a:'r'}]:mk4(pth);
+  const pth=[...document.querySelectorAll('#partsT thead th')].filter(t=>!['noprint','pn','cn','int'].some(c=>t.classList.contains(c))).map(t=>t.textContent);
+  let pc=mk4(pth);
+  if(showCond)pc=[{h:'Description',w:0},{h:'Condition',w:76},{h:'Qty',w:36,a:'r'},{h:'Unit price',w:64,a:'r'},{h:'Total',w:68,a:'r'}];
+  if(showPn)pc.unshift({h:'Part #',w:72});
   let pr=rowsOf('#partsT',true);if(!pr.length)pr=[pc.map(()=>'')];
   y+=10;ensure(80);bar(($('invoice').querySelector('[data-k=secP]')||{}).textContent||'Parts');
   table(pc,pr);
@@ -2350,7 +2401,7 @@ async function buildPDF(){
   const dv=parseFloat($('discVal').value)||0,sup=parseFloat($('supplies').value)||0,paid=parseFloat($('paid').value)||0,tx=parseFloat($('taxRate').value)||0;
   if(dv>0)tr.push(['Discount ('+($('discType').value==='%'?dv+'%':'$'+dv.toFixed(2))+')',txt('tDisc')]);
   if(sup>0)tr.push(['Supplies / misc',txt('tSup')]);
-  tr.push(['Tax ('+tx+'%)',txt('tTax')]);
+  if(tx>0)tr.push(['Tax ('+tx+'%)',txt('tTax')]);
   tr.push(['TOTAL',txt('tTotal'),'b']);
   if(paid>0)tr.push(['Deposit / paid',txt('tPaid')]);
   tr.push(['BALANCE DUE',txt('tBal'),'big']);
@@ -2386,7 +2437,7 @@ async function buildPDF(){
   }
   y=top+leftH+10;
 
-  if($('warranty').value.trim()){
+  if(biz&&$('warranty').value.trim()){
     ensure(70);bar('Warranty');textBox($('warranty').value,30);y+=6;
   }
   if($('notes').value.trim()){
@@ -2411,25 +2462,70 @@ async function makePDF(){
   finally{$('pdfBusy').style.display='none';}
 }
 
-/* ---------- Estimate limit check, saved-list tools ---------- */
+/* ---------- Use mode, costs, estimate check, history, summary ---------- */
+function applyUse(v,persist){
+  v=v==='business'?'business':'helper';
+  document.body.dataset.use=v;
+  if($('useHelper')){$('useHelper').classList.toggle('on',v==='helper');$('useBiz').classList.toggle('on',v==='business');}
+  if(persist)LS.set('pref_useMode',v);
+  calc();autosave();
+}
 function estCheck(total){
   const w=$('estWarn');if(!w)return;
-  const e=parseFloat($('estimate').value)||0;
-  if(e>0){
+  const e=parseFloat($('estimate').value)||0,biz=document.body.dataset.use==='business';
+  if(e<=0){w.style.display='none';return;}
+  w.style.display='block';
+  if(biz){
     const max=e*1.10;
-    w.style.display='block';
-    if(total>max+0.004){w.className='noprint bad';w.textContent='\u26A0 Total is '+money(total-max)+' over the 10% limit above the '+money(e)+' estimate. Get the customer\u2019s approval first.';}
-    else{w.className='noprint';w.textContent='Estimate '+money(e)+' \u2022 most you can bill without new approval: '+money(max);}
-  }else w.style.display='none';
+    if(total>max+0.004){w.className='noprint bad';w.textContent='⚠ Total is '+money(total-max)+' over the 10% limit above the '+money(e)+' estimate. Get the customer’s approval first.';}
+    else{w.className='noprint';w.textContent='Estimate '+money(e)+' • most you can bill without new approval: '+money(max);}
+  }else if(total>e+0.004){w.className='noprint bad';w.textContent='Heads up: the total is '+money(total-e)+' over the '+money(e)+' estimate you gave.';}
+  else{w.className='noprint';w.textContent='Estimate '+money(e)+' • within estimate';}
+}
+function mineCalc(){
+  let cost=0,free=0;
+  document.querySelectorAll('#partsT tbody tr').forEach(tr=>{cost+=(parseFloat(tr.querySelector('.qty').value)||0)*(parseFloat((tr.querySelector('.cost')||{}).value)||0);});
+  document.querySelectorAll('#labT tbody tr').forEach(tr=>{const h=parseFloat(tr.querySelector('.qty').value)||0,r=parseFloat(tr.querySelector('.num').value)||0;if(h>0&&r===0)free+=h;});
+  const paid=parseFloat($('paid').value)||0;
+  $('mCost').textContent=money(cost);$('mPaid').textContent=money(paid);
+  $('mOop').textContent=money(Math.max(0,cost-paid));
+  $('mFree').textContent=(Math.round(free*100)/100)+' h';
+}
+function priceAtCost(){
+  let n=0;
+  document.querySelectorAll('#partsT tbody tr').forEach(tr=>{
+    const c=parseFloat((tr.querySelector('.cost')||{}).value)||0;
+    if(c>0){tr.querySelector('.num').value=c;n++;}
+  });
+  calc();autosave();toast(n?'✓ '+n+' part price'+(n===1?'':'s')+' set to your cost':'Enter “My cost” on a part first',!n);
+}
+function labFree(){
+  labRateInputs().forEach(i=>i.value=0);calc();autosave();toast('✓ Labour set to no charge');
+}
+let vhT;
+function vehHistSoon(){clearTimeout(vhT);vhT=setTimeout(vehHistUpdate,500);}
+function vehHistUpdate(){
+  const el=$('vehHist');if(!el)return;
+  el.textContent='';
+  if(mode!=='vehicle')return;
+  const np=normPlate($('vPlate').value),nv=normVin($('vVin').value);
+  if(!np&&!nv)return;
+  const me=$('invNo').value;
+  const hits=Object.values(LS.get('invoices',{})).filter(d=>d.invNo!==me&&((np&&normPlate(d.vPlate)===np)||(nv&&normVin(d.vVin)===nv)));
+  if(!hits.length)return;
+  const a=document.createElement('a');a.href='#';
+  a.textContent='📋 '+hits.length+' earlier job'+(hits.length===1?'':'s')+' on this vehicle – view';
+  a.onclick=e=>{e.preventDefault();openHistory();$('histSearch').value=$('vPlate').value||$('vVin').value;renderHistory();};
+  el.appendChild(a);
 }
 function dupInv(n){
   const d=LS.get('invoices',{})[n];if(!d)return;
-  if(!confirm('Copy '+n+' into a new work order? Customer, vehicle, services, parts and labour are kept. Dates, odometer out, estimate and payments are cleared.'))return;
+  if(!confirm('Copy '+n+' into a new job? Customer, vehicle, services, parts and labour are kept. Dates, odometer out, estimate and payments are cleared.'))return;
   const c=JSON.parse(JSON.stringify(d));
-  c.docStatus='workorder';c.paid='0';c.vIn='';c.vOut='';c.vAuth='';c.vOdoOut='';c.estimate='';
+  c.docStatus='workorder';c.paid='0';c.vIn='';c.vOut='';c.vAuth='';c.vOdoOut='';c.estimate='';c.receipts='';
   c.invDate=new Date().toISOString().slice(0,10);
   loadedExisting=false;setData(c);$('docStatus').value='workorder';freshNumber();calc();
-  hist.close();autosave();toast('\u2713 Copied to new work order '+$('invNo').value);
+  hist.close();autosave();toast('✓ Copied to new job '+$('invNo').value);
 }
 function markPaid(n){
   const a=LS.get('invoices',{}),d=a[n];if(!d)return;
@@ -2439,7 +2535,41 @@ function markPaid(n){
   d.paid=((parseFloat(d.paid)||0)+bal).toFixed(2);d.balance=0;if(pm.trim())d.payMethod=pm.trim();
   a[n]=d;LS.set('invoices',a);
   if($('invNo').value===n){setData(d);}
-  renderHistory();toast('\u2713 '+n+' marked paid');
+  renderHistory();toast('✓ '+n+' marked paid');
+}
+let sumRows=[];
+function openSummary(){
+  if(!$('sumDlg')){
+    const dlg=document.createElement('dialog');dlg.id='sumDlg';dlg.className='noprint';
+    dlg.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Summary</h2><button class="sec" onclick="sumDlg.close()">Close</button></div>'
+     +'<select id="sumBy" onchange="renderSummary()" style="margin:10px 0"><option value="p">By person</option><option value="v">By vehicle</option></select>'
+     +'<div style="max-height:56vh;overflow:auto"><table><thead><tr><th>Name</th><th class="r">Jobs</th><th class="r">Parts cost</th><th class="r">Charged</th><th class="r">Paid</th><th class="r">Out of pocket</th><th class="r">Free hrs</th></tr></thead><tbody id="sumBody"></tbody></table></div>'
+     +'<p style="font-size:12px;color:#666;margin-bottom:0">Out of pocket = what you paid for parts minus what they have paid you. Free hours are labour lines at a $0 rate. Tap a row to see those jobs.</p>';
+    document.body.appendChild(dlg);
+  }
+  renderSummary();$('sumDlg').showModal();
+}
+function renderSummary(){
+  const by=$('sumBy').value,all=Object.values(LS.get('invoices',{})).filter(d=>(d.docStatus||'invoice')!=='estimate');
+  const g={};
+  all.forEach(d=>{
+    let key,label,q;
+    if(by==='v'){const k=vehGroupKey(d);key=k.key;label=k.label;q=d.vPlate||d.vVin||label;}
+    else{label=(d.cName||'').trim()||'(no name)';key=label.toLowerCase();q=(d.cName||'').trim();}
+    const o=g[key]=g[key]||{label,q,jobs:0,cost:0,ch:0,paid:0,free:0};
+    o.jobs++;o.ch+=d.totalAmt||0;o.paid+=parseFloat(d.paid)||0;
+    (d.parts||[]).forEach(r=>{o.cost+=(parseFloat(r[1])||0)*(parseFloat(r[5])||0);});
+    (d.labour||[]).forEach(r=>{const h=parseFloat(r[1])||0;if(h>0&&(parseFloat(r[2])||0)===0)o.free+=h;});
+  });
+  sumRows=Object.values(g).map(o=>({...o,oop:Math.max(0,o.cost-o.paid)})).sort((a,b)=>b.oop-a.oop||a.label.localeCompare(b.label));
+  const t=sumRows.reduce((a,o)=>({jobs:a.jobs+o.jobs,cost:a.cost+o.cost,ch:a.ch+o.ch,paid:a.paid+o.paid,oop:a.oop+o.oop,free:a.free+o.free}),{jobs:0,cost:0,ch:0,paid:0,oop:0,free:0});
+  const hrs=n=>(Math.round(n*100)/100)+' h';
+  $('sumBody').innerHTML=sumRows.map((o,i)=>`<tr style="cursor:pointer" onclick="sumPick(${i})"><td>${esc(o.label)}</td><td class="r">${o.jobs}</td><td class="r">${money(o.cost)}</td><td class="r">${money(o.ch)}</td><td class="r">${money(o.paid)}</td><td class="r"${o.oop>0.004?' style="color:#c33;font-weight:700"':''}>${money(o.oop)}</td><td class="r">${hrs(o.free)}</td></tr>`).join('')
+   +(sumRows.length?`<tr style="font-weight:700;border-top:2px solid #333"><td>Total</td><td class="r">${t.jobs}</td><td class="r">${money(t.cost)}</td><td class="r">${money(t.ch)}</td><td class="r">${money(t.paid)}</td><td class="r">${money(t.oop)}</td><td class="r">${hrs(t.free)}</td></tr>`:'<tr><td colspan="7" style="padding:14px;color:#888">Nothing saved yet.</td></tr>');
+}
+function sumPick(i){
+  const o=sumRows[i];if(!o)return;
+  $('sumDlg').close();$('histSearch').value=o.q||o.label;$('histFilter').value='';$('histPeriod').value='';renderHistory();
 }
 
 async function makePDFLegacy(){
@@ -2476,7 +2606,7 @@ async function emailPDF(){
   ensureUniqueNo();calc();
   const blob=await makePDF();
   const inv=$('invNo').value,cust=$('cName').value.trim();
-  const kind={invoice:'invoice',estimate:'estimate'}[$('docStatus').value]||'work order';
+  const kind={invoice:document.body.dataset.use==='business'?'invoice':'statement',estimate:'estimate'}[$('docStatus').value]||'job';
   const name=inv+(cust?'_'+cust.replace(/[^\w]+/g,'_'):'')+'.pdf';
   const file=new File([blob],name,{type:'application/pdf'});
   const subject=kind.charAt(0).toUpperCase()+kind.slice(1)+' '+inv;
@@ -2513,6 +2643,7 @@ async function printPDF(){
   const pn=LS.get('pref_propName',null);if(pn!==null)$('propName').value=pn;
   ['shopInfo','taxRate','hstNo','defWarranty'].forEach(k=>{const v=LS.get('pref_'+k,null);if(v!==null)$(k).value=v;
     $(k).addEventListener('input',()=>LS.set('pref_'+k,$(k).value));});
+  applyUse(LS.get('pref_useMode','helper'),false);
   applyMode(LS.get('pref_docType','vehicle'),false);
   const dr=LS.get('draft',null);
   if(dr&&dr.data){loadedExisting=dr.existing;setData(dr.data);}
