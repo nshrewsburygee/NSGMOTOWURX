@@ -392,6 +392,12 @@
       <button class="full" onclick="openData('veh')">🚗 Manage vehicles</button>
       <p class="hint" id="dataCount"></p>
       <p class="hint">Edit an address, phone or email once and it carries to future invoices. Edit a plate and the old one is remembered, so either plate finds the vehicle.</p>
+      <label class="chk"><input type="checkbox" id="custSuggest"> Show suggestion pop-ups on Customer and Vehicle fields</label>
+      <p class="hint">Off by default so they stay out of the way. Turn on to pick saved customers and vehicles from a list as you type.</p>
+      <label class="chk"><input type="checkbox" id="addrSuggest"> Suggest addresses as I type in Billing address</label>
+      <label>Address lookup key (optional override)</label>
+      <input id="geoKey" placeholder="Built in. Leave empty to use it" autocomplete="off">
+      <p class="hint">Shows nothing if the lookup can't run. You can always ignore the list and type your own. A Geoapify key is already built in. Paste a different Geoapify or Google key here only to replace it. What you type in Billing address is sent to that service while this is on.</p>
     </section>
     <section>
       <h4>Parts / materials / labour catalog</h4>
@@ -415,13 +421,6 @@
       <label>Default warranty terms</label>
       <textarea id="defWarranty" rows="3" placeholder="Used on every new job"></textarea>
       <p class="hint">The HST number prints under your address. Ontario requires warranty terms on repair invoices.</p>
-    </section>
-    <section>
-      <h4>Address lookup</h4>
-      <label class="chk"><input type="checkbox" id="addrSuggest"> Suggest addresses as I type in Billing address</label>
-      <label>Lookup key (optional override)</label>
-      <input id="geoKey" placeholder="Built in. Leave empty to use it" autocomplete="off">
-      <p class="hint">Shows nothing if the lookup can't run. You can always ignore the list and type your own. A Geoapify key is already built in. Paste a different Geoapify or Google key here only to replace it. What you type in Billing address is sent to that service while this is on.</p>
     </section>
     <section>
       <h4>Labour</h4>
@@ -448,8 +447,6 @@
       <p class="hint">Backups include invoices, customers, vehicles and the catalog.</p>
       <label class="chk"><input type="checkbox" id="showPrint"> Show Print button</label>
       <p class="hint">Off by default. Use PDF to save or share a copy.</p>
-      <label class="chk"><input type="checkbox" id="custSuggest"> Show suggestion pop-ups on Customer and Vehicle fields</label>
-      <p class="hint">Off by default so they stay out of the way. Turn on to pick saved customers and vehicles from a list as you type.</p>
       <label>When the app opens</label>
       <select id="startMode"><option value="new">Start a new job</option><option value="resume">Pick up where I left off</option></select>
       <p class="hint">With "Start a new job", anything you were working on is saved under Jobs first, so nothing is lost. This setting is per device.</p>
