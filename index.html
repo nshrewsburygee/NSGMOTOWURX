@@ -2260,7 +2260,7 @@ async function logoPNG(){
     return {url:c.toDataURL('image/png'),w,h};
   }catch(e){return null;}
 }
-async function buildPDF(){
+async function buildPDF(opts){
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:'pt',format:'letter',orientation:'portrait'});
   const W=612,H=792,M=40,CW=W-2*M,BOT=H-M-8;
@@ -2453,12 +2453,12 @@ async function buildPDF(){
 
   const n=doc.getNumberOfPages();
   if(n>1)for(let p=1;p<=n;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(120);doc.text('Page '+p+' of '+n,W/2,H-20,{align:'center'});}
-  return doc.output('blob');
+  if(opts&&opts.print)doc.autoPrint();return doc.output('blob');
 }
-async function makePDF(){
+async function makePDF(opts){
   if(!(window.jspdf&&window.jspdf.jsPDF))return makePDFLegacy();
   $('pdfBusy').style.display='flex';
-  try{return await buildPDF();}
+  try{return await buildPDF(opts);}
   finally{$('pdfBusy').style.display='none';}
 }
 
@@ -2634,17 +2634,10 @@ async function printPDF(){
   const w=window.open('','_blank');
   ensureUniqueNo();calc();
   let blob;
-  try{blob=await makePDF();}catch(e){if(w)w.close();throw e;}
+  try{blob=await makePDF({print:true});}catch(e){if(w)w.close();throw e;}
   const url=URL.createObjectURL(blob);
-  if(w){
-    w.location.href=url;
-    toast('PDF opened. Press Print in the viewer (Ctrl+P).');
-  }else{
-    const f=document.createElement('iframe');
-    f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-    f.src=url;document.body.appendChild(f);
-    f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){window.open(url,'_blank')||dl(url,'invoice.pdf');}};
-  }
+  if(w){w.location.href=url;toast('Opening the print dialog…');}
+  else{window.open(url,'_blank');}
   commit();
 }
 (function init(){
