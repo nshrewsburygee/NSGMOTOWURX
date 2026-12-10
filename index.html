@@ -2689,13 +2689,14 @@ function addrSetup(){
   const uid=()=>(crypto.randomUUID?crypto.randomUUID():String(Date.now()));
   let timer,ctl,items=[],sel=-1,token=uid();
   const close=()=>{box.hidden=true;box.textContent='';items=[];sel=-1;};
+  const note=t=>{box.textContent='';items=[];sel=-1;const d=document.createElement('div');d.className='keep';d.textContent=t;box.appendChild(d);box.hidden=false;};
   const pick=t=>{
     inp.value=t;close();token=uid();
     inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));
   };
   const show=list=>{
     box.textContent='';items=list;sel=-1;
-    if(!list.length){box.hidden=true;return;}
+    if(!list.length){note('No address suggestions found. Keep typing, or type the address yourself.');return;}
     list.forEach(t=>{
       const d=document.createElement('div');d.textContent=t;
       d.addEventListener('mousedown',e=>{e.preventDefault();pick(t);});
@@ -2709,7 +2710,8 @@ function addrSetup(){
   };
   async function lookup(q){
     const key=(($('geoKey')||{value:''}).value.trim())||DEFAULT_GEO_KEY;
-    if(!key||q.length<4||!navigator.onLine){close();return;}
+    if(!key||q.length<4)return;
+    if(!navigator.onLine){note('Address lookup needs an internet connection.');return;}
     if(ctl)ctl.abort();ctl=new AbortController();
     try{
       let list=[];
@@ -2718,14 +2720,16 @@ function addrSetup(){
           headers:{'Content-Type':'application/json','X-Goog-Api-Key':key},
           body:JSON.stringify({input:q,includedRegionCodes:['ca','us'],languageCode:'en',sessionToken:token})});
         const d=await r.json();
+        if(!r.ok){note('Lookup problem: '+((d.error&&d.error.message)||r.status));return;}
         list=(d.suggestions||[]).map(x=>x.placePrediction&&x.placePrediction.text&&x.placePrediction.text.text).filter(Boolean);
       }else{
         const r=await fetch('https://api.geoapify.com/v1/geocode/autocomplete?text='+encodeURIComponent(q)+'&format=json&limit=5&lang=en&filter=countrycode:ca,us&apiKey='+encodeURIComponent(key),{signal:ctl.signal});
         const d=await r.json();
+        if(!r.ok){note('Lookup problem: '+(d.message||d.error||r.status));return;}
         list=(d.results||[]).map(x=>x.formatted).filter(Boolean);
       }
       if(document.activeElement===inp)show(list.slice(0,5));
-    }catch(e){if(e.name!=='AbortError')close();}
+    }catch(e){if(e.name!=='AbortError')note('Lookup problem: '+(e.message||'could not reach the service')+'. Type the address yourself.');}
   }
   inp.addEventListener('input',e=>{
     if(!e.isTrusted)return;
@@ -2746,7 +2750,7 @@ function addrSetup(){
   inp.addEventListener('blur',()=>setTimeout(close,150));
 }
 
-addrSetup();
+try{addrSetup();}catch(e){console.error('addrSetup',e);}
 (function init(){
   applyLogo(); refreshCustomers(); renderPaySettings(); buildPay(''); refreshCatalogLists(); refreshVehLists(); updateDataCount();
   const r=LS.get('pref_defRate',null);if(r!==null)$('defRate').value=r;
