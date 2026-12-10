@@ -62,14 +62,15 @@
   h3{margin:20px 0 8px;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);border-bottom:2px solid var(--dark);padding-bottom:3px}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}
   .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 16px}
-  #vehGrid{grid-template-columns:minmax(0,10em) minmax(0,21em) minmax(0,1fr)}
+  #vehGrid{grid-template-columns:minmax(0,calc(11ch + 50px)) minmax(0,calc(20ch + 98px)) minmax(0,1fr)}
+  @media(min-width:641px){.clrwrap>input{padding-right:28px!important}.clrbtn{width:22px;height:22px;line-height:22px;font-size:15px;right:3px}}
   #vehGrid.prop{grid-template-columns:repeat(3,minmax(0,1fr))}
   .vinrow{display:flex;align-items:center;gap:6px}
   .vinrow>.clrwrap,.vinrow>input{flex:1 1 auto;min-width:0}
   .vinrow>.clrwrap>input{width:100%;box-sizing:border-box}
   button.scanico{flex:none;width:34px;height:34px;min-height:0;padding:0;font-size:16px;line-height:1;border-radius:8px;margin:0}
   @media(max-width:640px){
-    #vehGrid:not(.prop){grid-template-columns:minmax(0,8.5em) minmax(0,1fr)}
+    #vehGrid:not(.prop){grid-template-columns:minmax(0,calc(11ch + 56px)) minmax(0,1fr)}
     #vehGrid:not(.prop) .fY{order:2}
     #vehGrid:not(.prop) .fV{order:3;grid-column:1/-1}
     #vehGrid:not(.prop) .fO,#vehGrid:not(.prop) .fI,#vehGrid:not(.prop) .fU{grid-column:1/-1}
@@ -183,8 +184,8 @@
   #dataDlg td.sumtd{display:none}
   @media(min-width:641px){
     #dataDlg table.dveh,#dataDlg table.dcust{table-layout:fixed;width:100%}
-    #dataDlg table.dveh th:nth-child(1){width:9em}
-    #dataDlg table.dveh th:nth-child(2){width:21em}
+    #dataDlg table.dveh th:nth-child(1){width:calc(11ch + 30px)}
+    #dataDlg table.dveh th:nth-child(2){width:calc(20ch + 80px)}
     #dataDlg table.dveh th:nth-child(4){width:13em}
     #dataDlg table.dveh th:nth-child(5){width:3em}
     #dataDlg table.dcust th:nth-child(1){width:15em}
