@@ -376,6 +376,8 @@
       <h4>Data</h4>
       <button class="sec full" onclick="exportBackup()">⬇ Export backup</button>
       <button class="sec full" onclick="document.getElementById('importFile').click()">⬆ Import backup</button>
+      <button class="sec full" onclick="requestNasBackup()">🗄 Back up to NAS now</button>
+      <div class="hint" id="nasMsg">Asks the NAS to run its backup right away.</div>
       <p class="hint">Backups include invoices, customers, vehicles and the catalog.</p>
     </section>
     <section id="syncSec">
@@ -669,6 +671,7 @@ const Sync={
       const doc=ch.doc;if(doc.metadata.hasPendingWrites)return;
       const d=doc.data(),id=doc.id;
       if(name==='meta'){
+        if(id==='backupRequest'||id==='backupStatus'){if(id==='backupStatus'&&ch.type!=='removed')nasStatus(d);return;}
         if(ch.type==='removed'){delete this.shadow.meta[id];if(id==='logo')localStorage.removeItem('logo');}
         else this.applyMeta(id,d);
         changed=true;return;
@@ -2329,6 +2332,27 @@ async function makePDF(){
   $('pdfBusy').style.display='flex';
   try{return await buildPDF();}
   finally{$('pdfBusy').style.display='none';}
+}
+
+/* ---------- Manual NAS backup (asks the NAS to run its backup) ---------- */
+function nasStatus(d){
+  let st={};try{st=JSON.parse(d.j);}catch(e){}
+  const el=$('nasMsg');
+  if(el){
+    const t=st.doneAt?new Date(st.doneAt).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+    el.textContent=(st.ok?'\u2713 Last NAS backup: ':'\u26A0 NAS backup problem: ')+t+(st.msg?' \u2014 '+st.msg:'');
+  }
+  if(Sync.nasReq&&st.requestedAt===Sync.nasReq){toast(st.ok?'\u2713 NAS backup finished':'\u26A0 NAS backup failed',!st.ok);Sync.nasReq=0;}
+}
+async function requestNasBackup(){
+  if(!Sync.on||!Sync.db||!Sync.F){alert('Sign in and wait for cloud sync first.');return;}
+  const at=Date.now();Sync.nasReq=at;
+  const el=$('nasMsg');if(el)el.textContent='Request sent. The NAS picks it up within about a minute\u2026';
+  try{
+    const F=Sync.F;
+    await F.setDoc(F.doc(F.collection(Sync.db,'shops','main','meta'),'backupRequest'),{j:JSON.stringify({at,by:(Sync.auth.currentUser||{}).email||''})});
+    toast('Backup requested. The NAS will run it shortly.');
+  }catch(e){Sync.err(e);}
 }
 
 async function makePDFLegacy(){
