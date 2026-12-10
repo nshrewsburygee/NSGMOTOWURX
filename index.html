@@ -165,7 +165,16 @@
   #expDlg .info{font-size:13px;color:#555;margin:10px 0}
   #expDlg .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
   #expDlg .btns button{min-height:44px;padding:0 16px}
+  #dataDlg td.sumtd{display:none}
   @media(max-width:640px){
+    #dataDlg tr[data-key] td.sumtd{display:flex;align-items:center;gap:10px;min-height:46px;padding:4px 0;cursor:pointer}
+    #dataDlg td.sumtd .st{font-weight:700;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #dataDlg td.sumtd .ss{font-size:13px;color:#666;white-space:nowrap}
+    #dataDlg td.sumtd::after{content:'\25BE';font-size:18px;color:#555;transition:transform .2s}
+    #dataDlg tr[data-key].collapsed td.sumtd::after{transform:rotate(-90deg)}
+    #dataDlg tr[data-key].collapsed{padding-top:2px;padding-bottom:2px;margin-bottom:8px}
+    #dataDlg tr[data-key].collapsed>td:not(.sumtd){display:none}
+    #dataDlg tr[data-key]:not(.collapsed) td.sumtd{border-bottom:1px solid #e3e8ee;margin-bottom:6px}
     .pickrow select{flex:1 1 100%;min-height:46px;font-size:16px}
     #dataDlg{width:100%;max-width:100%!important;height:100%;max-height:100%!important;margin:0;border-radius:0;padding:12px 12px 28px;box-sizing:border-box;overflow-y:auto}
     #dataDlg>div:first-child{position:sticky;top:-12px;z-index:3;background:#fff;padding:10px 0;margin-top:-12px;border-bottom:1px solid #d5dae1}
@@ -1501,6 +1510,7 @@ function ownerCell(initial){
   };
   draw();return box;
 }
+let dataOpenKey='';
 function renderData(){
   const isC=dataTab==='cust',q=$('dataSearch').value.toLowerCase();
   $('dataTitle').textContent=isC?'Customers':'Vehicles';
@@ -1524,7 +1534,7 @@ function renderData(){
         if(findCust(nn)){alert('A customer with that name already exists.');return;}
         const all=LS.get('customers',{});
         all[nn]={cName:nn,cPhone:nf[1].value.trim(),cEmail:nf[2].value.trim(),cAddr:nf[3].value.trim()};
-        LS.set('customers',all);refreshCustomers();updateDataCount();renderData();
+        LS.set('customers',all);dataOpenKey=nn;refreshCustomers();updateDataCount();renderData();
       }else{
         const np=normPlate(nf[0].value),nv=normVin(nf[1].value);
         if(!np&&!nv){alert('Enter a plate or a VIN.');return;}
@@ -1533,7 +1543,7 @@ function renderData(){
         const rec={plate:'',plates:[],vin:nv,ymm:nf[2].value.trim(),owners};
         setPlate(rec,np);
         const db=getVehs();db[rec.vin||rec.plate]=rec;saveVehs(db);
-        updateDataCount();renderData();
+        dataOpenKey=rec.vin||rec.plate;updateDataCount();renderData();
       }
     };
     ab.onclick=doAdd;
@@ -1546,7 +1556,7 @@ function renderData(){
   if(isC){
     Object.entries(LS.get('customers',{})).filter(([k,c])=>(k+' '+(c.cPhone||'')+' '+(c.cEmail||'')+' '+(c.cAddr||'')).toLowerCase().includes(q))
       .sort((a,b)=>a[0].localeCompare(b[0])).forEach(([key,c])=>{
-        rows++;const tr=document.createElement('tr');
+        rows++;const tr=document.createElement('tr');tr.dataset.key=key;
         const f=[mk(key),mk(c.cPhone),mk(c.cEmail),mk(c.cAddr)];
         const x=document.createElement('button');x.className='del';x.textContent='×';x.title='Delete customer';
         const upd=()=>{
@@ -1555,7 +1565,7 @@ function renderData(){
           all[nn]={cName:nn,cPhone:f[1].value.trim(),cEmail:f[2].value.trim(),cAddr:f[3].value.trim()};LS.set('customers',all);
           if(nn!==key){const db=getVehs();Object.values(db).forEach(v=>{v.owners=v.owners.map(o=>nm(o)===nm(key)?nn:o);});LS.set('vehicles',db);}
           const wo=propagateCust(key,all[nn]);
-          refreshCustomers();updateDataCount();renderData();
+          dataOpenKey=nn;refreshCustomers();updateDataCount();renderData();
           if(wo)$('dataNote').textContent+=' ✓ Updated '+wo+' open work order'+(wo>1?'s':'')+'.';
         };
         f.forEach(el=>el.onchange=upd);
@@ -1565,7 +1575,7 @@ function renderData(){
   }else{
     Object.entries(getVehs()).filter(([,v])=>(v.plates.join(' ')+' '+v.vin+' '+v.ymm+' '+v.owners.join(' ')).toLowerCase().includes(q))
       .sort((a,b)=>(a[1].plate||a[1].vin).localeCompare(b[1].plate||b[1].vin)).forEach(([key,v])=>{
-        rows++;const tr=document.createElement('tr');
+        rows++;const tr=document.createElement('tr');tr.dataset.key=key;
         const f=[mk(v.plate,'Plate'),mk(v.vin,'VIN'),mk(v.ymm),ownerCell(v.owners)];
         const old=v.plates.filter(p=>p!==v.plate);if(old.length)f[0].title='Previous plates: '+old.join(', ');
         const x=document.createElement('button');x.className='del';x.textContent='×';x.title='Delete vehicle';
@@ -1576,7 +1586,7 @@ function renderData(){
           if(np&&np!==rec.plate)setPlate(rec,np);
           rec.vin=nv;rec.ymm=f[2].value.trim();
           rec.owners=f[3].value.split(',').map(s=>s.trim()).filter(Boolean);
-          delete db[key];db[rec.vin||rec.plate]=rec;saveVehs(db);renderData();
+          delete db[key];db[rec.vin||rec.plate]=rec;saveVehs(db);dataOpenKey=rec.vin||rec.plate;renderData();
         };
         f.forEach(el=>el.onchange=upd);
         const vst=document.createElement('div');vst.style.cssText='font-size:11px;color:#555';
@@ -1589,6 +1599,22 @@ function renderData(){
     td.style.cssText='padding:14px;color:#888';td.textContent='Nothing saved yet. Entries are added when you save or print an invoice.';tr.appendChild(td);body.appendChild(tr);}
   const hd=[...document.querySelectorAll('#dataHead th')].map(h=>h.textContent);
   document.querySelectorAll('#dataBody tr').forEach(r=>[...r.children].forEach((c,i)=>{if(hd[i]&&c.colSpan===1)c.dataset.label=hd[i];}));
+  document.querySelectorAll('#dataBody tr[data-key]').forEach(r=>{
+    const ins=r.querySelectorAll('input');
+    const title=isC?(ins[0]?ins[0].value:''):((ins[0]&&ins[0].value)||(ins[1]&&ins[1].value)||'');
+    const sub=isC?(ins[1]?ins[1].value:''):(ins[2]?ins[2].value:'');
+    const sm=document.createElement('td');sm.className='sumtd';
+    const a=document.createElement('span');a.className='st';a.textContent=title||'(no name)';
+    const b=document.createElement('span');b.className='ss';b.textContent=sub;
+    sm.append(a,b);r.insertBefore(sm,r.firstChild);
+    if(r.dataset.key!==dataOpenKey)r.classList.add('collapsed');
+    sm.addEventListener('click',()=>{
+      const wasCollapsed=r.classList.contains('collapsed');
+      document.querySelectorAll('#dataBody tr[data-key]').forEach(o=>o.classList.add('collapsed'));
+      if(wasCollapsed){r.classList.remove('collapsed');dataOpenKey=r.dataset.key;}else dataOpenKey='';
+    });
+    r.addEventListener('focusin',()=>{dataOpenKey=r.dataset.key;});
+  });
 }
 
 /* ---------- catalog ---------- */
