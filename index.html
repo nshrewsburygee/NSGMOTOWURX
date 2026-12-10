@@ -2630,12 +2630,23 @@ async function emailPDF(){
   location.href='mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body+'\n\n(Attach the PDF that was just downloaded.)');
 }
 async function printPDF(){
-  if(!ready())return; ensureUniqueNo(); calc(); const blob=await makePDF();
-  const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  f.src=URL.createObjectURL(blob);document.body.appendChild(f);
-  f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch{window.print();}};commit();
+  if(!ready())return;
+  const w=window.open('','_blank');
+  ensureUniqueNo();calc();
+  let blob;
+  try{blob=await makePDF();}catch(e){if(w)w.close();throw e;}
+  const url=URL.createObjectURL(blob);
+  if(w){
+    w.location.href=url;
+    toast('PDF opened. Press Print in the viewer (Ctrl+P).');
+  }else{
+    const f=document.createElement('iframe');
+    f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    f.src=url;document.body.appendChild(f);
+    f.onload=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){window.open(url,'_blank')||dl(url,'invoice.pdf');}};
+  }
+  commit();
 }
-
 (function init(){
   applyLogo(); refreshCustomers(); renderPaySettings(); buildPay(''); refreshCatalogLists(); refreshVehLists(); updateDataCount();
   const r=LS.get('pref_defRate',null);if(r!==null)$('defRate').value=r;
