@@ -1801,10 +1801,11 @@ function captureCatalog(){
       if(!name&&!pn)return;
       const val=isL?(parseFloat(q)||0):(parseFloat(p)||0);
       const hit=findIn(c,k,pn,name);
+      const extra=it=>{if(isL)return;const cd=(tr.querySelector('.cond')||{}).value||'',cs=parseFloat((tr.querySelector('.cost')||{}).value)||0;if(cd)it.cond=cd;if(cs>0)it.cost=cs;};
       if(hit){const [key,it]=hit;
-        if(name)it.name=name; if(pn)it.pn=pn; if(val>0)it[f]=val;
+        if(name)it.name=name; if(pn)it.pn=pn; if(val>0)it[f]=val;extra(it);
         delete c[k][key];c[k][keyOf(it)]=it;
-      }else{const it={name};it[f]=val;if(pn)it.pn=pn;c[k][keyOf(it)]=it;}
+      }else{const it={name};it[f]=val;if(pn)it.pn=pn;extra(it);c[k][keyOf(it)]=it;}
     });
   });
   saveCat(c);
@@ -1817,8 +1818,11 @@ function autoSet(el,val,tr,flag){
 function fillFromPN(tr){
   const pn=tr.querySelector('.pnin').value.trim();if(!pn)return;
   const hit=findIn(getCat(),'parts',pn,'');if(!hit)return;const it=hit[1];
-  if(it.name)autoSet(tr.querySelector('.d'),it.name,tr,'autoDesc');
-  if(it.price)autoSet(tr.querySelector('.num'),it.price,tr,'autoPrice');
+  const put=(q,v)=>{const el=tr.querySelector(q);if(el&&v!==undefined&&v!==null&&v!=='')el.value=v;};
+  if(it.name){put('.d',it.name);tr.dataset.autoDesc=it.name;}
+  if(it.price){put('.num',it.price);tr.dataset.autoPrice=String(it.price);}
+  if(it.cond)put('.cond',it.cond);
+  if(it.cost){put('.cost',it.cost);const ci=tr.querySelector('.cost');if(ci)ci.dataset.prev=ci.value;}
   calc();autosave();
 }
 function fillFromDesc(sel,tr){
