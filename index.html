@@ -241,8 +241,8 @@
   th.ct,td.ct{width:92px}
   .totals input{width:68px}
   #defRate{width:110px}
-  #dataDlg .vehT td:nth-child(2) input{width:calc(100% - 44px);display:inline-block;vertical-align:middle}
-  #dataDlg .vehT td:nth-child(2) .scanic{vertical-align:middle;margin-left:4px;height:32px}
+  #dataDlg .vehT .newrow td:nth-child(2) input{width:calc(100% - 44px);display:inline-block;vertical-align:middle}
+  #dataDlg .vehT .newrow td:nth-child(2) .scanic{vertical-align:middle;margin-left:4px;height:32px}
   @media(min-width:641px){
     #dataDlg .vehT th:nth-child(1),#dataDlg .vehT td:nth-child(1){width:120px}
     #dataDlg .vehT th:nth-child(2),#dataDlg .vehT td:nth-child(2){width:250px}
@@ -1644,7 +1644,7 @@ function renderData(){
         const vst=document.createElement('div');vst.style.cssText='font-size:11px;color:#555';
         f[1].onchange=()=>vinFillYmm(f[1],f[2],vst,upd);
         x.onclick=()=>{if(!confirm('Delete this vehicle from the saved list? Invoices are kept.'))return;const db=getVehs();delete db[key];saveVehs(db);renderData();};
-        [...f,x].forEach(el=>{const td=document.createElement('td');td.appendChild(el);if(el===f[1]){td.appendChild(scanBtn(el,m=>{vst.textContent=m;}));td.appendChild(vst);}tr.appendChild(td);});body.appendChild(tr);
+        [...f,x].forEach(el=>{const td=document.createElement('td');td.appendChild(el);if(el===f[1]){td.appendChild(vst);}tr.appendChild(td);});body.appendChild(tr);
       });
   }
   if(!rows){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=5;
