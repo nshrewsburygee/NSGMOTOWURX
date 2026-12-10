@@ -221,24 +221,24 @@
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 
   /* ---- Plain form-style PDF (applies only to the PDF/print copy) ---- */
-  .pdfmode{font-family:Arial,Helvetica,sans-serif;color:#000;border:1px solid #222;box-sizing:border-box}
-  .pdfmode .banner{background:#fff;color:#000;padding:14px 20px;border-bottom:1px solid #222}
+  .pdfmode{font-family:Arial,Helvetica,sans-serif;color:#000;box-sizing:border-box;overflow:hidden}
+  .pdfmode *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+  .pdfmode .banner{background:#fff;color:#000;padding:14px 16px;border-bottom:1px solid #222}
   .pdfmode .brand h1{color:#000;font-size:22px;letter-spacing:.5px}
   .pdfmode .brand h1 span{color:#000}
   .pdfmode #tagline{color:#444!important}
   .pdfmode .banner .title{color:#000;font-size:18px;letter-spacing:2px}
-  .pdfmode .body{padding:14px 20px 20px}
+  .pdfmode .body{padding:12px 16px 16px}
   .pdfmode h3{color:#000;background:#efefef;font-size:11px;letter-spacing:1px;margin:14px 0 0;padding:4px 6px;border:1px solid #222;border-bottom:0}
   .pdfmode label{color:#000;font-size:9px;font-weight:700}
   .pdfmode .grid,.pdfmode .grid3{gap:0;border-top:1px solid #222;border-left:1px solid #222}
   .pdfmode .grid>div,.pdfmode .grid3>div{padding:3px 6px;border-right:1px solid #222;border-bottom:1px solid #222}
-  .pdfmode .body>.grid3:first-child{margin-bottom:0}
-  .pdfmode table{margin-top:0}
+  .pdfmode table{margin-top:0;table-layout:fixed}
   .pdfmode th{background:#efefef;color:#000;border:1px solid #222;padding:4px 6px;font-size:10px}
   .pdfmode td{border:1px solid #222;padding:2px 4px}
   .pdfmode .flat{border:0;padding:2px 4px;min-height:20px}
   .pdfmode h3+.flat{border:1px solid #222;padding:6px;min-height:56px}
-  .pdfmode .meta{gap:16px}
+  .pdfmode .meta{gap:16px;grid-template-columns:1fr 250px}
   .pdfmode .meta>div:first-child .flat:last-child{border:1px solid #222;padding:6px;min-height:56px}
   .pdfmode .accept{color:#000}
   .pdfmode .totals{border:1px solid #222}
@@ -2113,7 +2113,7 @@ async function makePDF(){
       margin:8,
       image:{type:'jpeg',quality:.98},
       html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0,x:0,y:0,
-        width:PDF_W,windowWidth:PDF_W,windowHeight:c.scrollHeight+40},
+        width:Math.max(PDF_W,c.scrollWidth),windowWidth:Math.max(PDF_W,c.scrollWidth),windowHeight:c.scrollHeight+40},
       jsPDF:{unit:'mm',format:'letter',orientation:'portrait'},
       pagebreak:{mode:['css']}
     }).from(c).outputPdf('blob');
