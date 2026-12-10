@@ -445,9 +445,7 @@
       <p class="hint">Backups include invoices, customers, vehicles and the catalog.</p>
       <label class="chk"><input type="checkbox" id="showPrint"> Show Print button</label>
       <p class="hint">Off by default. Use PDF to save or share a copy.</p>
-      <label>When the app opens</label>
-      <select id="startMode"><option value="new">Start a new estimate</option><option value="resume">Pick up where I left off</option></select>
-      <p class="hint">With "Start a new estimate", anything you were working on is saved under Jobs first, so nothing is lost. This setting is per device.</p>
+      <p class="hint">Every time the app opens or refreshes it starts a new estimate. Anything you were working on is saved under Jobs first, so nothing is lost.</p>
     </section>
     <section id="syncSec">
       <h4>Account &amp; cloud sync</h4>
@@ -2685,8 +2683,6 @@ async function printPDF(){
   c.addEventListener('change',()=>{localStorage.setItem('showPrint',c.checked?'1':'0');document.body.classList.toggle('showprint',c.checked);});
   const as=$('addrSuggest');as.checked=localStorage.getItem('addrSuggest')!=='0';
   as.addEventListener('change',()=>localStorage.setItem('addrSuggest',as.checked?'1':'0'));
-  const sm=$('startMode');sm.value=localStorage.getItem('startMode')==='resume'?'resume':'new';
-  sm.addEventListener('change',()=>localStorage.setItem('startMode',sm.value));
 })();
 if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 
@@ -2773,14 +2769,10 @@ try{addrSetup();}catch(e){console.error('addrSetup',e);}
   applyUse(LS.get('pref_useMode','helper'),false);
   applyMode(LS.get('pref_docType','vehicle'),false);
   const dr=LS.get('draft',null);
-  const resume=localStorage.getItem('startMode')==='resume';
-  if(dr&&dr.data&&resume){loadedExisting=dr.existing;setData(dr.data);}
-  else{
-    let kept=false;
-    if(dr&&dr.data&&draftHasContent(dr.data)){loadedExisting=dr.existing;setData(dr.data);commit();kept=true;}
-    blankDoc('estimate');
-    if(kept)setTimeout(()=>toast('Your last job was saved under Jobs. Here is a fresh estimate.'),700);
-  }
+  let kept=false;
+  if(dr&&dr.data&&draftHasContent(dr.data)){loadedExisting=dr.existing;setData(dr.data);commit();kept=true;}
+  blankDoc('estimate');
+  if(kept)setTimeout(()=>toast('Your last job was saved under Jobs. Here is a fresh estimate.'),700);
   Sync.initP=Sync.init();
 })();
 </script>
