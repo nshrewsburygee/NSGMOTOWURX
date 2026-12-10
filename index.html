@@ -62,6 +62,13 @@
   h3{margin:20px 0 8px;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);border-bottom:2px solid var(--dark);padding-bottom:3px}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}
   .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 16px}
+  #vehGrid{grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr) minmax(0,1.2fr)}
+  .vinrow{display:flex;align-items:center;gap:6px}
+  .vinrow>.clrwrap,.vinrow>input{flex:1 1 auto;min-width:0}
+  .vinrow>.clrwrap>input{width:100%;box-sizing:border-box}
+  button.scanico{flex:none;width:34px;height:34px;min-height:0;padding:0;font-size:16px;line-height:1;border-radius:8px;margin:0}
+  #vehGrid .fV .vinrow input{letter-spacing:.3px}
+  @media(max-width:640px){#vehGrid{grid-template-columns:1fr}button.scanico{width:42px;height:42px}#dataDlg td button.scanico{min-height:42px;width:42px;padding:0}}
   .fP{order:1}.fV{order:2}.fY{order:3}.fO{order:4}.fI{order:5}.fU{order:6}
   #vehGrid.prop .fY{order:1}#vehGrid.prop .fV{order:2}#vehGrid.prop .fP{order:3}
   .vinmsg{font-size:11px;color:var(--accent);min-height:14px;margin-top:2px}
@@ -1224,11 +1231,17 @@ vinFile.addEventListener('change',async()=>{
   if(!vinCheckOk(r.vin))alert('VIN read as '+r.vin+', but its check digit does not match, so a character may be misread. Please compare it with the vehicle and correct it if needed.');
 });
 function scanBtn(el,say){
-  const b=document.createElement('button');b.type='button';b.className='sec noprint';b.textContent='📷 Scan VIN';
-  b.style.cssText='margin-top:4px;font-size:12px;padding:4px 8px';
+  const b=document.createElement('button');b.type='button';b.className='sec scanico noprint';b.textContent='📷';
+  b.title='Scan VIN with camera';b.setAttribute('aria-label','Scan VIN with camera');
   b.onclick=()=>{vinTarget=el;vinSay=say;vinFile.click();};return b;
 }
-(($('vVin').parentElement.classList.contains('clrwrap'))?$('vVin').parentElement:$('vVin')).insertAdjacentElement('afterend',scanBtn($('vVin'),vinMsg));
+function withScan(el,say){
+  const host=(el.parentElement&&el.parentElement.classList.contains('clrwrap'))?el.parentElement:el;
+  const row=document.createElement('div');row.className='vinrow';
+  if(host.parentNode)host.parentNode.insertBefore(row,host);
+  row.appendChild(host);row.appendChild(scanBtn(el,say));return row;
+}
+withScan($('vVin'),vinMsg);
 $('aiScan').checked=localStorage.getItem('aiScan')!=='0';
 $('aiScan').addEventListener('change',()=>localStorage.setItem('aiScan',$('aiScan').checked?'1':'0'));
 $('appCheckKey').value=localStorage.getItem('appCheckKey')||'';
@@ -1549,7 +1562,7 @@ function renderData(){
     ab.onclick=doAdd;
     nf.forEach(el=>{if(el.tagName==='INPUT')el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doAdd();}});});
     [...nf,ab].forEach(el=>{const td=document.createElement('td');td.style.background='#e8f6fa';td.appendChild(el);
-      if(!isC&&el===nf[1]){const st=document.createElement('div');st.style.cssText='font-size:11px;color:#555';td.appendChild(scanBtn(el,m=>{st.textContent=m;}));td.appendChild(st);el.addEventListener('change',()=>vinFillYmm(el,nf[2],st));}
+      if(!isC&&el===nf[1]){const st=document.createElement('div');st.style.cssText='font-size:11px;color:#555';withScan(el,m=>{st.textContent=m;});td.appendChild(st);el.addEventListener('change',()=>vinFillYmm(el,nf[2],st));}
       nr.appendChild(td);});
     body.appendChild(nr);
   }
@@ -1592,7 +1605,7 @@ function renderData(){
         const vst=document.createElement('div');vst.style.cssText='font-size:11px;color:#555';
         f[1].onchange=()=>vinFillYmm(f[1],f[2],vst,upd);
         x.onclick=()=>{if(!confirm('Delete this vehicle from the saved list? Invoices are kept.'))return;const db=getVehs();delete db[key];saveVehs(db);renderData();};
-        [...f,x].forEach(el=>{const td=document.createElement('td');td.appendChild(el);if(el===f[1]){td.appendChild(scanBtn(el,m=>{vst.textContent=m;}));td.appendChild(vst);}tr.appendChild(td);});body.appendChild(tr);
+        [...f,x].forEach(el=>{const td=document.createElement('td');td.appendChild(el);if(el===f[1]){withScan(el,m=>{vst.textContent=m;});td.appendChild(vst);}tr.appendChild(td);});body.appendChild(tr);
       });
   }
   if(!rows){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=5;
