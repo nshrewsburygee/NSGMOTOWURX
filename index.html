@@ -68,7 +68,15 @@
   .vinrow>.clrwrap,.vinrow>input{flex:1 1 auto;min-width:0}
   .vinrow>.clrwrap>input{width:100%;box-sizing:border-box}
   button.scanico{flex:none;width:34px;height:34px;min-height:0;padding:0;font-size:16px;line-height:1;border-radius:8px;margin:0}
-  @media(max-width:640px){#vehGrid,#vehGrid.prop{grid-template-columns:1fr}button.scanico{width:42px;height:42px}#dataDlg td button.scanico{min-height:42px;width:42px;padding:0}}
+  @media(max-width:640px){
+    #vehGrid:not(.prop){grid-template-columns:minmax(0,8.5em) minmax(0,1fr)}
+    #vehGrid:not(.prop) .fY{order:2}
+    #vehGrid:not(.prop) .fV{order:3;grid-column:1/-1}
+    #vehGrid:not(.prop) .fO,#vehGrid:not(.prop) .fI,#vehGrid:not(.prop) .fU{grid-column:1/-1}
+    #vehGrid.prop{grid-template-columns:1fr}
+    button.scanico{width:42px;height:42px}
+    #dataDlg td button.scanico{min-height:42px;width:42px;padding:0}
+  }
   .fP{order:1}.fV{order:2}.fY{order:3}.fO{order:4}.fI{order:5}.fU{order:6}
   #vehGrid.prop .fY{order:1}#vehGrid.prop .fV{order:2}#vehGrid.prop .fP{order:3}
   .vinmsg{font-size:11px;color:var(--accent);min-height:14px;margin-top:2px}
