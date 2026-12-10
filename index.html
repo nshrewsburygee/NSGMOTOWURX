@@ -181,6 +181,18 @@
   #expDlg .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
   #expDlg .btns button{min-height:44px;padding:0 16px}
   #dataDlg td.sumtd{display:none}
+  @media(min-width:641px){
+    #dataDlg table.dveh,#dataDlg table.dcust{table-layout:fixed;width:100%}
+    #dataDlg table.dveh th:nth-child(1){width:9em}
+    #dataDlg table.dveh th:nth-child(2){width:21em}
+    #dataDlg table.dveh th:nth-child(4){width:13em}
+    #dataDlg table.dveh th:nth-child(5){width:3em}
+    #dataDlg table.dcust th:nth-child(1){width:15em}
+    #dataDlg table.dcust th:nth-child(2){width:11em}
+    #dataDlg table.dcust th:nth-child(3){width:16em}
+    #dataDlg table.dcust th:nth-child(5){width:3em}
+    #dataDlg td input{width:100%;box-sizing:border-box}
+  }
   @media(max-width:640px){
     #dataDlg tr[data-key] td.sumtd{display:flex;align-items:center;gap:10px;min-height:46px;padding:4px 0;cursor:pointer}
     #dataDlg td.sumtd .st{font-weight:700;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1543,6 +1555,7 @@ function renderData(){
   const hr=document.createElement('tr');
   (isC?['Name','Phone','Email','Billing address','']:['Plate','VIN','Year / Make / Model','Owner(s)','']).forEach(t=>{const th=document.createElement('th');th.textContent=t;hr.appendChild(th);});
   head.appendChild(hr);
+  head.closest('table').className=isC?'dcust':'dveh';
   const mk=(v,ph)=>{const i=document.createElement('input');i.value=v||'';if(ph)i.placeholder=ph;return i;};
   let rows=0;
   {
