@@ -357,7 +357,8 @@
     <button class="sec icon" id="gearBtn" title="Settings" aria-label="Settings" onclick="toggleDrawer(true)">⚙</button>
   </div>
   <div class="actions">
-    <div class="grp nav"><button class="sec" onclick="openHistory()">Jobs</button><button class="sec" onclick="newInvoice()">New</button><button class="sec" onclick="newInvoice('estimate')">+ Estimate</button></div>
+    <div class="grp nav"><button class="sec" onclick="openHistory()">Jobs</button><button class="sec" onclick="newInvoice()">New</button>
+<button class="sec" onclick="clearForm()">Clear</button><button class="sec" onclick="newInvoice('estimate')">+ Estimate</button></div>
     <div class="grp main"><button class="good est-only" onclick="convertDoc('workorder')">Make Job</button><button class="good wo-only" onclick="convertDoc('invoice')"><span class="biz-only">Complete → Invoice</span><span class="help-only">Mark job done</span></button><button class="sec inv-only" onclick="convertDoc('workorder')">Reopen</button><button class="savebtn" onclick="saveRecord()">Save</button></div>
     <div class="grp out"><button class="sec" onclick="savePDF()">PDF</button><button class="sec" onclick="emailPDF()">Email</button><button class="sec printbtn" onclick="printPDF()">Print</button></div>
   </div>
@@ -2150,6 +2151,18 @@ function newInvoice(kind){
 }
 function draftHasContent(d){
   return !!((d.cName||'').trim()||(d.services||'').trim()||(d.vPlate||d.vVin||d.vYMM||'').trim()||(d.parts||[]).some(r=>(r[0]||'').trim())||(d.labour||[]).some(r=>(r[0]||'').trim()));
+}
+function clearForm(){
+  if(!confirm('Clear everything on this form? The number '+$('invNo').value+' stays the same.'))return;
+  const inv=$('invNo').value,dt=$('invDate').value,st=$('docStatus').value;
+  const keep=['shopInfo','taxRate','invNo','invDate','docStatus'];
+  FIELDS.forEach(f=>{if(!keep.includes(f))$(f).value=''});
+  $('warranty').value=LS.get('pref_defWarranty','');
+  $('discVal').value=0;$('supplies').value=0;$('paid').value=0;
+  $('terms').selectedIndex=0;$('discType').selectedIndex=0;
+  setData({parts:[],labour:[],payMethod:''});
+  $('invNo').value=inv;$('invDate').value=dt;$('docStatus').value=st;
+  calc();try{checkCustDiff();}catch(e){}try{autosave();}catch(e){}
 }
 function blankDoc(kind){
   const est=kind==='estimate';
