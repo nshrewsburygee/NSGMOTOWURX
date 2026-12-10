@@ -418,9 +418,10 @@
     </section>
     <section>
       <h4>Address lookup</h4>
+      <label class="chk"><input type="checkbox" id="addrSuggest"> Suggest addresses as I type in Billing address</label>
       <label>Lookup key (optional override)</label>
       <input id="geoKey" placeholder="Built in. Leave empty to use it" autocomplete="off">
-      <p class="hint">Suggests addresses as you type in Billing address. You can always ignore the list and type your own. A Geoapify key is already built in. Paste a different Geoapify or Google key here only if you want to replace it. What you type in that box is sent to that service.</p>
+      <p class="hint">Shows nothing if the lookup can't run. You can always ignore the list and type your own. A Geoapify key is already built in. Paste a different Geoapify or Google key here only to replace it. What you type in Billing address is sent to that service while this is on.</p>
     </section>
     <section>
       <h4>Labour</h4>
@@ -2678,6 +2679,8 @@ async function printPDF(){
   c.addEventListener('change',()=>{localStorage.setItem('showPrint',c.checked?'1':'0');document.body.classList.toggle('showprint',c.checked);});
   const cs=$('custSuggest');cs.checked=localStorage.getItem('custSuggest')==='1';
   cs.addEventListener('change',()=>localStorage.setItem('custSuggest',cs.checked?'1':'0'));
+  const as=$('addrSuggest');as.checked=localStorage.getItem('addrSuggest')!=='0';
+  as.addEventListener('change',()=>localStorage.setItem('addrSuggest',as.checked?'1':'0'));
   const sm=$('startMode');sm.value=localStorage.getItem('startMode')==='resume'?'resume':'new';
   sm.addEventListener('change',()=>localStorage.setItem('startMode',sm.value));
 })();
@@ -2687,6 +2690,8 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventLi
 const DEFAULT_GEO_KEY='e58ba625ae7e4e4cb74d758d9863575b';
 function addrSetup(){
   const inp=$('cAddr');if(!inp)return;
+  ['cName','cPhone','cEmail'].forEach(id=>{const e=$(id);if(e)e.setAttribute('autocomplete','off');});
+  inp.setAttribute('autocomplete','nope');inp.setAttribute('name','nsg-bill-addr');inp.setAttribute('spellcheck','false');
   const anchor=inp.parentElement.classList.contains('clrwrap')?inp.parentElement:inp;
   const wrap=document.createElement('div');wrap.className='acwrap';
   anchor.parentNode.insertBefore(wrap,anchor);wrap.appendChild(anchor);
@@ -2694,14 +2699,13 @@ function addrSetup(){
   const uid=()=>(crypto.randomUUID?crypto.randomUUID():String(Date.now()));
   let timer,ctl,items=[],sel=-1,token=uid();
   const close=()=>{box.hidden=true;box.textContent='';items=[];sel=-1;};
-  const note=t=>{box.textContent='';items=[];sel=-1;const d=document.createElement('div');d.className='keep';d.textContent=t;box.appendChild(d);box.hidden=false;};
   const pick=t=>{
     inp.value=t;close();token=uid();
     inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));
   };
   const show=list=>{
     box.textContent='';items=list;sel=-1;
-    if(!list.length){note('No address suggestions found. Keep typing, or type the address yourself.');return;}
+    if(!list.length){close();return;}
     list.forEach(t=>{
       const d=document.createElement('div');d.textContent=t;
       d.addEventListener('mousedown',e=>{e.preventDefault();pick(t);});
@@ -2715,8 +2719,7 @@ function addrSetup(){
   };
   async function lookup(q){
     const key=(($('geoKey')||{value:''}).value.trim())||DEFAULT_GEO_KEY;
-    if(!key||q.length<4)return;
-    if(!navigator.onLine){note('Address lookup needs an internet connection.');return;}
+    if(!key||q.length<4||!navigator.onLine){close();return;}
     if(ctl)ctl.abort();ctl=new AbortController();
     try{
       let list=[];
@@ -2725,21 +2728,21 @@ function addrSetup(){
           headers:{'Content-Type':'application/json','X-Goog-Api-Key':key},
           body:JSON.stringify({input:q,includedRegionCodes:['ca','us'],languageCode:'en',sessionToken:token})});
         const d=await r.json();
-        if(!r.ok){note('Lookup problem: '+((d.error&&d.error.message)||r.status));return;}
+        if(!r.ok){console.warn('Address lookup:',d);close();return;}
         list=(d.suggestions||[]).map(x=>x.placePrediction&&x.placePrediction.text&&x.placePrediction.text.text).filter(Boolean);
       }else{
         const r=await fetch('https://api.geoapify.com/v1/geocode/autocomplete?text='+encodeURIComponent(q)+'&format=json&limit=5&lang=en&filter=countrycode:ca,us&apiKey='+encodeURIComponent(key),{signal:ctl.signal});
         const d=await r.json();
-        if(!r.ok){note('Lookup problem: '+(d.message||d.error||r.status));return;}
+        if(!r.ok){console.warn('Address lookup:',d);close();return;}
         list=(d.results||[]).map(x=>x.formatted).filter(Boolean);
       }
       if(document.activeElement===inp)show(list.slice(0,5));
-    }catch(e){if(e.name!=='AbortError')note('Lookup problem: '+(e.message||'could not reach the service')+'. Type the address yourself.');}
+    }catch(e){if(e.name!=='AbortError'){console.warn('Address lookup:',e);close();}}
   }
   inp.addEventListener('input',e=>{
     if(!e.isTrusted)return;
     clearTimeout(timer);const q=inp.value.trim();
-    if(q.length<4){close();return;}
+    if(q.length<4||localStorage.getItem('addrSuggest')==='0'){close();return;}
     timer=setTimeout(()=>lookup(q),300);
   });
   inp.addEventListener('keydown',e=>{
