@@ -1206,7 +1206,7 @@ setSecs.forEach(sec=>{
     else sec.classList.add('collapsed');
   });
 });
-function mobCollapse(){setSecs.forEach((sec,i)=>{sec.classList.remove('nomatch');sec.classList.toggle('collapsed',i!==0);});}
+function mobCollapse(){setSecs.forEach(sec=>{sec.classList.remove('nomatch');sec.classList.add('collapsed');});}
 mobCollapse();
 (function(){
   const si=$('setSearch');if(!si)return;
