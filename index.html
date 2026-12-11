@@ -333,6 +333,16 @@
   .jobsub{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
   .jobbar .addrow{margin:0;padding:4px 10px;font-size:12px;white-space:nowrap}
   .jobbar .del{flex:0 0 auto}
+  .rowctl{display:inline-flex;align-items:center;gap:3px;justify-content:flex-end}
+  button.grip{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:transparent;border:1px solid transparent;color:#7b8594;font-size:16px;line-height:1;padding:4px 5px;border-radius:5px}
+  button.grip:hover{background:#eef1f5;color:#333}
+  button.grip:active{cursor:grabbing}
+  tr.dragging{opacity:.4}
+  tr.drop-above>td{box-shadow:inset 0 3px 0 var(--accent)}
+  tr.drop-below>td{box-shadow:inset 0 -3px 0 var(--accent)}
+  tr.jobrow.drop-above .jobbar{box-shadow:0 -3px 0 var(--accent)}
+  tr.jobrow.drop-below .jobbar{box-shadow:0 3px 0 var(--accent)}
+  .dragghost{position:fixed;z-index:9000;pointer-events:none;background:#fff;color:#222;border:1px solid var(--accent);border-radius:6px;padding:6px 10px;font-size:13px;font-weight:600;box-shadow:0 6px 18px #0004;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .acbox{position:fixed;z-index:6000;background:#fff;border:1px solid #b9c2cc;border-radius:6px;box-shadow:0 6px 18px #0004;max-height:240px;overflow:auto;overscroll-behavior:contain}
   .acbox[hidden]{display:none}
   .acbox div{padding:10px 12px;font-size:14px;cursor:pointer;border-bottom:1px solid #f0f1f3;color:#222;text-align:left}
@@ -401,7 +411,7 @@
     .ownchip span{max-width:62vw}
     #dataDlg td .ownchip button{width:26px;height:26px;font-size:17px}
     #hist td .ymmS{max-width:none}
-    #invoice tbody tr{grid-template-columns:.8fr 1fr 1fr 1.1fr 30px;gap:2px 5px;padding:6px 0}
+    #invoice tbody tr{grid-template-columns:.8fr 1fr 1fr 1.1fr 66px;gap:2px 5px;padding:6px 0}
     #invoice tbody td.pn{grid-column:1/3;order:1}
     #invoice tbody td.cn{grid-column:3/6;order:2}
     #invoice tbody td:not([class]){grid-column:1/-1;order:3}
@@ -420,6 +430,7 @@
     #invoice tbody td.pn input,#invoice tbody td.cn select{font-size:14px;padding:6px;min-height:34px}
     #invoice tbody td:not([class]) input{font-size:15px;padding:6px 8px;min-height:36px}
     #invoice button.del{width:30px;height:34px;padding:0;font-size:18px;line-height:1}
+    #invoice button.grip{width:32px;height:34px;padding:0;font-size:18px}
     #invoice .addrow{font-size:14px;padding:8px 10px;min-height:38px;margin-top:6px}
     #invoice tbody tr.jobrow{display:block;padding:8px 0 0;border-bottom:0}
     #invoice tbody td.jobtd{display:block;padding:6px 0 2px}
@@ -646,7 +657,7 @@
         <p class="hint">Only the part of the photo you box is sent to Google's Gemini (free tier). If it fails, the built-in reader is used instead.</p>
       </div>
       <p class="hint">The app starts a new estimate every time it opens. Whatever you were working on is saved under Jobs first.</p>
-      <p class="hint">Shortcuts on a computer: Ctrl+S saves, Ctrl+Enter makes the PDF, Ctrl+K finds a job.</p>
+      <p class="hint">Shortcuts on a computer: Ctrl+S saves, Ctrl+Enter makes the PDF, Ctrl+K finds a job. Alt+Up / Alt+Down moves a part or labour line.</p>
       <details class="adv">
         <summary>Advanced: lookup keys</summary>
         <label>Address lookup key (optional override)</label>
@@ -758,7 +769,7 @@
 
     <h3 data-k="secP">Parts</h3>
     <table id="partsT"><thead><tr><th class="pn">Part #</th><th>Description</th><th class="cn">Condition</th><th class="r cq">Qty</th><th class="int cc noprint">My cost</th><th class="r cp">Unit Price</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
-    <button class="sec addrow noprint" data-k="addP" onclick="addPart()">+ Add part</button> <button class="sec addrow noprint" onclick="addJobSection()" title="Split the parts into separate jobs, e.g. oil change and brakes">+ Add job section</button> <button class="sec addrow noprint" onclick="priceAtCost()">Charge parts at my cost</button> <span class="mkwrap noprint"><input id="markupPct" type="number" step="0.1" min="0" placeholder="Markup %" inputmode="decimal" autocomplete="off"><button class="sec addrow noprint" onclick="applyMarkup()">Apply markup</button></span>
+    <button class="sec addrow noprint" data-k="addP" onclick="addPart()">+ Add part</button> <button class="sec addrow noprint" onclick="addJobSection()" title="Split the parts and labour into separate jobs, e.g. oil change and brakes">+ Add job section</button> <button class="sec addrow noprint" onclick="priceAtCost()">Charge parts at my cost</button> <span class="mkwrap noprint"><input id="markupPct" type="number" step="0.1" min="0" placeholder="Markup %" inputmode="decimal" autocomplete="off"><button class="sec addrow noprint" onclick="applyMarkup()">Apply markup</button></span>
 
     <h3>Labour</h3>
     <table id="labT"><thead><tr><th>Description</th><th class="r cq">Hours</th><th class="r cp">Rate</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
@@ -2303,7 +2314,7 @@ function row(sel,ph,desc='',q=1,p='',pn='',cond='',cost=''){
   ${isPart?'<td class="int cc noprint"><input class="cost" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal"></td>':''}
   <td class="cp"><input class="num" type="number" step="0.01" min="0"></td>
   <td class="tot ct">$0.00</td>
-  <td class="noprint"><button class="del" tabindex="-1" onclick="this.closest('tr').remove();calc();autosave()">×</button></td>`;
+  <td class="noprint"><span class="rowctl"><button type="button" class="grip" tabindex="-1" title="Drag to move this line to another job (or Alt+Up / Alt+Down)" aria-label="Drag to move line">⠿</button><button class="del" tabindex="-1" onclick="this.closest('tr').remove();calc();autosave()">×</button></span></td>`;
   const d=tr.querySelector('.d'),qi=tr.querySelector('.qty'),pi=tr.querySelector('.num');
   d.setAttribute('list',isPart?'partList':'labList');
   d.addEventListener('change',()=>fillFromDesc(sel,tr));
@@ -2315,7 +2326,7 @@ function row(sel,ph,desc='',q=1,p='',pn='',cond='',cost=''){
 const addPart=(...a)=>row('#partsT',MODES[mode].row,...a);
 const addLab =(d='',q=0,...a)=>row('#labT','Labour description',d,q,...a);
 
-function labRateInputs(){return [...document.querySelectorAll('#labT tbody tr')].map(tr=>tr.querySelector('.num'));}
+function labRateInputs(){return [...document.querySelectorAll('#labT tbody tr:not(.jobrow)')].map(tr=>tr.querySelector('.num'));}
 function applyRate(){
   const r=$('defRate').value||0;
   labRateInputs().forEach(i=>i.value=r);
@@ -2354,8 +2365,8 @@ function calc(){
 function getData(){
   const d={docType:mode,payMethod:$('payMethod').value};FIELDS.forEach(f=>d[f]=$(f).value);
   d.parts=[...document.querySelectorAll('#partsT tbody tr:not(.jobrow)')].map(rowArr);
-  d.partJobs=(()=>{let i=0;const o=[];document.querySelectorAll('#partsT tbody tr').forEach(tr=>{if(tr.classList.contains('jobrow'))o.push([(tr.querySelector('.jobname')||{}).value||'',i]);else i++;});return o;})();
-  d.labour=[...document.querySelectorAll('#labT tbody tr')].map(rowArr);
+  d.labour=[...document.querySelectorAll('#labT tbody tr:not(.jobrow)')].map(rowArr);
+  d.partJobs=jobMarks('#partsT');d.labJobs=jobMarks('#labT');
   d.totalAmt=totals.total||0; d.balance=totals.bal||0; return d;
 }
 function setData(d){
@@ -2366,10 +2377,13 @@ function setData(d){
   buildPay(d.payMethod||'');
   document.querySelector('#partsT tbody').innerHTML='';
   document.querySelector('#labT tbody').innerHTML='';
-  {const pj=d.partJobs||[];let ji=0;
-   (d.parts||[]).forEach((r,i)=>{while(ji<pj.length&&pj[ji][1]<=i){addJob(pj[ji][0]);ji++;}addPart(r[0],r[1],r[2],r[3],r[4],r[5]);});
-   while(ji<pj.length){addJob(pj[ji][0]);ji++;}}
-  (d.labour||[]).forEach(r=>addLab(r[0],r[1],r[2]));
+  {const np=(d.parts||[]).length,nl=(d.labour||[]).length;
+   let pj=(d.partJobs||[]).map(m=>m.slice()),lj=(d.labJobs||[]).map(m=>m.slice());
+   const nm=Math.max(pj.length,lj.length);
+   while(pj.length<nm)pj.push([(lj[pj.length]||[''])[0],pj.length?np:0]);
+   while(lj.length<nm)lj.push([(pj[lj.length]||[''])[0],lj.length?nl:0]);
+   restoreRows('#partsT',d.parts||[],pj,r=>addPart(r[0],r[1],r[2],r[3],r[4],r[5]));
+   restoreRows('#labT',d.labour||[],lj,r=>addLab(r[0],r[1],r[2]));}
   if(!d.parts?.length)addPart(); if(!d.labour?.length)addLab();
   refreshVehLists();renderCustVehicles(false);checkCustDiff();
   calc();vehHistSoon();
@@ -2801,7 +2815,7 @@ function estCheck(total){
 function mineCalc(){
   let cost=0,free=0;
   document.querySelectorAll('#partsT tbody tr:not(.jobrow)').forEach(tr=>{cost+=(parseFloat(tr.querySelector('.qty').value)||0)*(parseFloat((tr.querySelector('.cost')||{}).value)||0);});
-  document.querySelectorAll('#labT tbody tr').forEach(tr=>{const h=parseFloat(tr.querySelector('.qty').value)||0,r=parseFloat(tr.querySelector('.num').value)||0;if(h>0&&r===0)free+=h;});
+  document.querySelectorAll('#labT tbody tr:not(.jobrow)').forEach(tr=>{const h=parseFloat(tr.querySelector('.qty').value)||0,r=parseFloat(tr.querySelector('.num').value)||0;if(h>0&&r===0)free+=h;});
   const paid=parseFloat($('paid').value)||0;
   $('mCost').textContent=money(cost);$('mPaid').textContent=money(paid);
   $('mOop').textContent=money(Math.max(0,cost-paid));
@@ -3195,41 +3209,102 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 4';
+const APP_VER='11 Dec 2026, build 5';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
   location.reload();
 }
 
-/* ---------- job sections inside Parts ---------- */
-function addJob(name){
-  const tb=document.querySelector('#partsT tbody');
+/* ---------- job sections (shared by Parts and Labour) + drag to move ---------- */
+const JOBSEL=['#partsT','#labT'];
+function addJob(name,sel){
+  sel=sel||'#partsT';const isLab=sel==='#labT';
+  const tb=document.querySelector(sel+' tbody');
   const tr=document.createElement('tr');tr.className='jobrow';
-  tr.innerHTML='<td class="jobtd" colspan="8"><div class="jobbar"><input class="jobname" placeholder="Job name (e.g. Oil change)" autocomplete="off" aria-label="Job name"><span class="jobsub">$0.00</span><button type="button" class="sec addrow noprint jobadd" title="Add a part to this job">+ Part</button><button type="button" class="del noprint" tabindex="-1" title="Remove this heading (the parts stay)" aria-label="Remove job heading">×</button></div></td>';
+  tr.innerHTML='<td class="jobtd" colspan="8"><div class="jobbar"><input class="jobname" placeholder="Job name (e.g. Oil change)" autocomplete="off" aria-label="Job name"><span class="jobsub">$0.00</span><button type="button" class="sec addrow noprint jobadd" title="Add a line to this job">'+(isLab?'+ Labour':'+ Part')+'</button><button type="button" class="del noprint" tabindex="-1" title="Remove this job heading (the lines stay)" aria-label="Remove job heading">×</button></div></td>';
   tr.querySelector('.jobname').value=name||'';
   tr.querySelector('.jobadd').addEventListener('click',()=>{
-    const nr=addPart();let n=tr.nextElementSibling;
+    const nr=isLab?addLab():addPart();let n=tr.nextElementSibling;
     while(n&&!n.classList.contains('jobrow'))n=n.nextElementSibling;
     tb.insertBefore(nr,n);const d=nr.querySelector('.d');if(d)d.focus();calc();autosave();
   });
-  tr.querySelector('.del').addEventListener('click',()=>{tr.remove();calc();autosave();});
+  tr.querySelector('.del').addEventListener('click',()=>{
+    const i=[...tb.querySelectorAll('tr.jobrow')].indexOf(tr);
+    JOBSEL.forEach(s=>{const h=document.querySelectorAll(s+' tbody tr.jobrow')[i];if(h)h.remove();});
+    calc();autosave();
+  });
   tb.appendChild(tr);return tr;
 }
 function addJobSection(){
-  const tb=document.querySelector('#partsT tbody');
-  if(!tb.querySelector('tr.jobrow')&&tb.querySelector('tr')){const first=addJob('Job 1');tb.insertBefore(first,tb.firstElementChild);}
-  const h=addJob('Job '+(tb.querySelectorAll('tr.jobrow').length+1));
-  addPart();calc();autosave();
-  const i=h.querySelector('.jobname');if(i){i.focus();i.select();}
+  JOBSEL.forEach(s=>{const tb=document.querySelector(s+' tbody');
+    if(!tb.querySelector('tr.jobrow')&&tb.querySelector('tr')){const f=addJob('Job 1',s);tb.insertBefore(f,tb.firstElementChild);}});
+  const n=document.querySelectorAll('#partsT tbody tr.jobrow').length+1;
+  const hp=addJob('Job '+n,'#partsT');addJob('Job '+n,'#labT');
+  addPart();addLab();calc();autosave();
+  const i=hp.querySelector('.jobname');if(i){i.focus();i.select();}
 }
 function updJobSubs(){
-  document.querySelectorAll('#partsT tbody tr.jobrow').forEach(h=>{
-    let s=0,n=h.nextElementSibling;
-    while(n&&!n.classList.contains('jobrow')){const q=n.querySelector('.qty'),p=n.querySelector('.num');if(q&&p)s+=(parseFloat(q.value)||0)*(parseFloat(p.value)||0);n=n.nextElementSibling;}
-    const el=h.querySelector('.jobsub');if(el)el.textContent=money(s);
-  });
+  JOBSEL.forEach(s=>document.querySelectorAll(s+' tbody tr.jobrow').forEach(h=>{
+    let t=0,n=h.nextElementSibling;
+    while(n&&!n.classList.contains('jobrow')){const q=n.querySelector('.qty'),p=n.querySelector('.num');if(q&&p)t+=(parseFloat(q.value)||0)*(parseFloat(p.value)||0);n=n.nextElementSibling;}
+    const el=h.querySelector('.jobsub');if(el)el.textContent=money(t);
+  }));
 }
+function jobMarks(sel){let i=0;const o=[];document.querySelectorAll(sel+' tbody tr').forEach(tr=>{if(tr.classList.contains('jobrow'))o.push([(tr.querySelector('.jobname')||{}).value||'',i]);else i++;});return o;}
+function restoreRows(sel,rows,marks,mk){
+  let ji=0;
+  rows.forEach((r,i)=>{while(ji<marks.length&&marks[ji][1]<=i){addJob(marks[ji][0],sel);ji++;}mk(r);});
+  while(ji<marks.length){addJob(marks[ji][0],sel);ji++;}
+}
+document.addEventListener('input',e=>{
+  const t=e.target;if(!t||!t.classList||!t.classList.contains('jobname'))return;
+  const tb=t.closest('tbody'),i=[...tb.querySelectorAll('tr.jobrow')].indexOf(t.closest('tr'));
+  JOBSEL.forEach(s=>{const h=document.querySelectorAll(s+' tbody tr.jobrow')[i];if(h){const o=h.querySelector('.jobname');if(o&&o!==t)o.value=t.value;}});
+});
+(function rowDrag(){
+  let D=null;
+  const clr=()=>{if(D)D.tb.querySelectorAll('.drop-above,.drop-below').forEach(r=>r.classList.remove('drop-above','drop-below'));};
+  const track=e=>{D.x=e.clientX;D.y=e.clientY;D.gh.style.left=(D.x+14)+'px';D.gh.style.top=(D.y+10)+'px';};
+  const upd=()=>{
+    clr();D.tgt=null;
+    const el=document.elementFromPoint(D.x,D.y);let r=el&&el.closest?el.closest('tr'):null;
+    const rows=[...D.tb.children];
+    if(!r||r.parentElement!==D.tb){
+      const f=rows[0].getBoundingClientRect(),l=rows[rows.length-1].getBoundingClientRect();
+      if(D.y<f.top)r=rows[0];else if(D.y>l.bottom)r=rows[rows.length-1];else return;
+    }
+    if(r===D.tr)return;
+    const b=r.getBoundingClientRect();D.pos=D.y<b.top+b.height/2?'above':'below';
+    D.tgt=r;r.classList.add(D.pos==='above'?'drop-above':'drop-below');
+  };
+  const loop=()=>{if(!D)return;if(D.y<100)window.scrollBy(0,-14);else if(D.y>innerHeight-80)window.scrollBy(0,14);upd();D.raf=requestAnimationFrame(loop);};
+  document.addEventListener('pointerdown',e=>{
+    const g=e.target.closest&&e.target.closest('button.grip');if(!g||e.button>0)return;
+    const tr=g.closest('tr'),tb=tr.parentElement;e.preventDefault();
+    const gh=document.createElement('div');gh.className='dragghost noprint';
+    gh.textContent=((tr.querySelector('.d')||{}).value||'').trim()||'Line';document.body.appendChild(gh);
+    tr.classList.add('dragging');
+    D={tr,tb,gh,tgt:null,pos:'below',x:e.clientX,y:e.clientY,raf:0};
+    try{g.setPointerCapture(e.pointerId);}catch(_){}
+    track(e);loop();
+  });
+  document.addEventListener('pointermove',e=>{if(D)track(e);});
+  const end=e=>{
+    if(!D)return;cancelAnimationFrame(D.raf);
+    const {tr,tgt,pos,tb,gh}=D;clr();tr.classList.remove('dragging');gh.remove();D=null;
+    if(e.type==='pointerup'&&tgt){tb.insertBefore(tr,pos==='above'?tgt:tgt.nextSibling);calc();autosave();}
+  };
+  document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+  document.addEventListener('keydown',e=>{
+    if(!e.altKey||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;
+    const tr=e.target.closest&&e.target.closest('#partsT tbody tr:not(.jobrow),#labT tbody tr:not(.jobrow)');if(!tr)return;
+    e.preventDefault();const tb=tr.parentElement;
+    if(e.key==='ArrowUp'){const p=tr.previousElementSibling;if(p)tb.insertBefore(tr,p);}
+    else{const n=tr.nextElementSibling;if(n)tb.insertBefore(n,tr);}
+    e.target.focus();calc();autosave();
+  });
+})();
 
 try{fmtSetup();}catch(e){console.error('fmtSetup',e);}
 try{addrSetup();}catch(e){console.error('addrSetup',e);}
