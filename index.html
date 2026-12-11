@@ -332,10 +332,15 @@
   .fmt[data-s]>input{padding-right:24px!important;text-align:right}
   .mkwrap .fmt{display:inline-block;flex:0 0 104px}
   #markupPct{width:100%!important}
+  textarea.grow{resize:none;overflow:hidden;display:block;line-height:1.25;min-height:34px;font-size:14px}
+  #hist td .ymmS{display:block;font-size:12px;line-height:1.25;max-width:240px;word-break:break-word}
   body[data-doc=estimate] #vehGrid .fOo,body[data-doc=estimate] #vehGrid .fAu,body[data-doc=estimate] #vehGrid .fI,body[data-doc=estimate] #vehGrid .fU{display:none!important}
   body[data-doc=workorder] #vehGrid .fOo,body[data-doc=workorder] #vehGrid .fU{display:none!important}
   @media(max-width:640px){.mkwrap .fmt{flex:1 1 auto}}
   @media(max-width:640px){
+    textarea.grow{font-size:13px}
+    #dataDlg td textarea{width:100%;font-size:15px;min-height:46px;padding:8px 10px}
+    #hist td .ymmS{max-width:none}
     #invoice tbody tr{grid-template-columns:.8fr 1fr 1fr 1.1fr 30px;gap:2px 5px;padding:6px 0}
     #invoice tbody td.pn{grid-column:1/3;order:1}
     #invoice tbody td.cn{grid-column:3/6;order:2}
@@ -416,6 +421,8 @@
       <h4>Customers &amp; vehicles</h4>
       <button class="full" onclick="openData('cust')">👤 Manage customers</button>
       <button class="full" onclick="openData('veh')">🚗 Manage vehicles</button>
+      <button class="full" id="vinUpdBtn" onclick="updateVehiclesFromVin()">🔄 Update saved vehicles from VIN</button>
+      <p class="hint">Re-decodes every saved vehicle that has a full VIN and replaces its year / make / model with the latest details (engine, drive, transmission). Needs internet. Plates, owners and past invoices are not changed.</p>
       <p class="hint" id="dataCount"></p>
       <p class="hint">Edit an address, phone or email once and it carries to future invoices. Edit a plate and the old one is remembered, so either plate finds the vehicle.</p>
       <label class="chk"><input type="checkbox" id="addrSuggest"> Suggest addresses as I type in Billing address</label>
@@ -550,7 +557,7 @@
     <div class="grid3" id="vehGrid">
       <div class="fP"><label data-k="v3">Plate</label><input id="vPlate" data-ph="ph3" list="plateList" autocomplete="off"></div>
       <div class="fV"><label data-k="v2">VIN</label><input id="vVin" data-ph="ph2" list="vinList" autocomplete="off"><div class="vinmsg noprint" id="vinMsg"></div></div>
-      <div class="fY"><label data-k="v1">Year / Make / Model</label><input id="vYMM" data-ph="ph1" autocomplete="off"></div>
+      <div class="fY"><label data-k="v1">Year / Make / Model</label><textarea id="vYMM" class="grow" rows="1" data-ph="ph1" autocomplete="off" spellcheck="false"></textarea></div>
       <div class="fO"><label data-k="v4">Odometer in</label><input id="vOdo" data-ph="ph4"></div>
       <div class="fOo"><label data-k="v7">Odometer out</label><input id="vOdoOut"></div>
       <div class="fAu"><label data-k="v8">Date authorized</label><input type="date" id="vAuth"></div>
@@ -1000,8 +1007,8 @@ function refreshVehLists(){
   const cust=$('cName').value;
   const all=Object.values(getVehs()).sort((a,b)=>(b.owners.some(o=>nm(o)===nm(cust))?1:0)-(a.owners.some(o=>nm(o)===nm(cust))?1:0));
   const fill=(id,list,fn)=>{const dl=$(id);dl.textContent='';list.forEach(v=>{const o=document.createElement('option');fn(o,v);dl.appendChild(o);});};
-  fill('plateList',all.filter(v=>v.plate),(o,v)=>{o.value=v.plate;o.label=v.ymm||'';});
-  fill('vinList',all.filter(v=>v.vin),(o,v)=>{o.value=v.vin;o.label=v.ymm||'';});
+  fill('plateList',all.filter(v=>v.plate),(o,v)=>{o.value=v.plate;o.label=ymmShort(v.ymm);});
+  fill('vinList',all.filter(v=>v.vin),(o,v)=>{o.value=v.vin;o.label=ymmShort(v.ymm);});
 }
 function autoFillVeh(el,val){
   if(!val)return false;
@@ -1019,7 +1026,7 @@ function renderCustVehicles(auto){
   const lab=document.createElement('span');lab.textContent='Vehicles on file for '+$('cName').value.trim()+':';box.appendChild(lab);
   const sel=document.createElement('select');
   const o0=document.createElement('option');o0.value='';o0.textContent='Choose a vehicle…';sel.appendChild(o0);
-  list.forEach((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(v.ymm||'Vehicle')+' · '+(v.plate||v.vin);sel.appendChild(o);});
+  list.forEach((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(ymmShort(v.ymm)||'Vehicle')+' · '+(v.plate||v.vin);sel.appendChild(o);});
   sel.onchange=()=>{if(sel.value==='')return;const v=list[+sel.value];sel.value='';pickVeh(v);};
   box.appendChild(sel);
   if(auto&&list.length===1&&!$('vPlate').value.trim()&&!$('vVin').value.trim()&&!$('vYMM').value.trim())pickVeh(list[0]);
@@ -1507,7 +1514,7 @@ document.addEventListener('focusout',e=>{
 function vehGroupKey(d){
   if(d.docType==='property')return {key:'prop|'+nm(d.vYMM||''),label:'Property - '+(d.vYMM||'unnamed')};
   const v=findVeh(d.vPlate||'',d.vVin||'');
-  const plate=v?v.plate:normPlate(d.vPlate||''),vin=v?v.vin:normVin(d.vVin||''),ymm=(v&&v.ymm)||d.vYMM||'';
+  const plate=v?v.plate:normPlate(d.vPlate||''),vin=v?v.vin:normVin(d.vVin||''),ymm=ymmShort((v&&v.ymm)||d.vYMM||'');
   if(!plate&&!vin)return {key:'none',label:'No vehicle'};
   return {key:'veh|'+(vin||plate),label:[ymm,plate||vin].filter(Boolean).join(' - ')};
 }
@@ -1730,10 +1737,11 @@ function renderData(){
   (isC?['Name','Phone','Email','Billing address','']:['Plate','VIN','Year / Make / Model','Owner(s)','']).forEach(t=>{const th=document.createElement('th');th.textContent=t;hr.appendChild(th);});
   head.appendChild(hr);
   const mk=(v,ph)=>{const i=document.createElement('input');i.value=v||'';if(ph)i.placeholder=ph;return i;};
+  const mkT=(v,ph)=>{const t=document.createElement('textarea');t.rows=1;t.className='grow';t.value=v||'';t.spellcheck=false;if(ph)t.placeholder=ph;return t;};
   let rows=0;
   {
     const nr=document.createElement('tr');nr.className='newrow';
-    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mk('','Year / Make / Model'),ownerCell([])];
+    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mkT('','Year / Make / Model'),ownerCell([])];
     const ab=document.createElement('button');ab.type='button';ab.textContent='Add';ab.title=isC?'Add customer':'Add vehicle';
     const doAdd=()=>{
       if(isC){
@@ -1783,7 +1791,7 @@ function renderData(){
     Object.entries(getVehs()).filter(([,v])=>(v.plates.join(' ')+' '+v.vin+' '+v.ymm+' '+v.owners.join(' ')).toLowerCase().includes(q))
       .sort((a,b)=>(a[1].plate||a[1].vin).localeCompare(b[1].plate||b[1].vin)).forEach(([key,v])=>{
         rows++;const tr=document.createElement('tr');
-        const f=[mk(v.plate,'Plate'),mk(v.vin,'VIN'),mk(v.ymm),ownerCell(v.owners)];
+        const f=[mk(v.plate,'Plate'),mk(v.vin,'VIN'),mkT(v.ymm),ownerCell(v.owners)];
         const old=v.plates.filter(p=>p!==v.plate);if(old.length)f[0].title='Previous plates: '+old.join(', ');
         const x=document.createElement('button');x.className='del';x.textContent='×';x.title='Delete vehicle';
         const upd=()=>{
@@ -2246,7 +2254,7 @@ function renderHistory(){
   const sum=inv.reduce((a,d)=>a+(d.totalAmt||0),0),owing=inv.reduce((a,d)=>a+Math.max(d.balance||0,0),0);
   $('histSum').textContent=all.length+' shown • '+inv.length+' finished totalling '+money(sum)+' • still owing '+money(owing);
   const tag=d=>st(d)==='workorder'?' <span class="tag">OPEN</span>':st(d)==='estimate'?' <span class="tag" style="background:#6b46c1">EST</span>':'';
-  $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${tag(d)}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}${esc(d.vYMM)}${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
+  $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${tag(d)}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}<span class="ymmS" title="${esc(d.vYMM)}">${esc(ymmShort(d.vYMM))}</span>${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
    <td style="text-align:right">${money(d.totalAmt)}${st(d)==='invoice'&&d.balance>0.004?' <small style="color:#c33">(owing)</small>':''}</td>
    <td style="white-space:nowrap"><button class="addrow" onclick="loadInv('${d.invNo}')">Open</button> <button class="sec addrow" onclick="dupInv('${d.invNo}')" title="Copy into a new job">Copy</button>${st(d)==='invoice'&&d.balance>0.004?' <button class="addrow" style="background:#1a7f4b" onclick="markPaid(\''+d.invNo+'\')">Paid</button>':''} <button class="del" onclick="delInv('${d.invNo}')">×</button></td></tr>`).join('')
    ||'<tr><td colspan="6" style="padding:14px;color:#888">Nothing matches. Jobs, estimates and statements appear here after you tap Save, or save, print or email a PDF.</td></tr>';
@@ -2823,6 +2831,32 @@ function fmtSetup(){
   if(est){est.placeholder='0.00';est.addEventListener('change',()=>{const v=parseFloat(est.value);if(!isNaN(v)){est.value=v.toFixed(2);est.dispatchEvent(new Event('input',{bubbles:true}));}});}
   const mk=wrap('markupPct','data-s','%');
   if(mk)mk.placeholder='Markup';
+}
+/* auto-growing text boxes (long decoded vehicle lines wrap instead of being cut off) */
+(function(){
+  const grow=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';};
+  document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('grow'))grow(e.target);});
+  document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('grow')){e.preventDefault();e.target.blur();}});
+  setInterval(()=>{document.querySelectorAll('textarea.grow').forEach(t=>{if(!t.offsetParent)return;const k=t.clientWidth+'|'+t.value;if(t._k===k)return;t._k=k;grow(t);});},400);
+})();
+const ymmShort=y=>String(y||'').split(' | ')[0];
+async function updateVehiclesFromVin(){
+  const db=getVehs(),ents=Object.values(db).filter(v=>VIN_RE.test(v.vin));
+  if(!ents.length){toast('No saved vehicles have a full 17-character VIN',true);return;}
+  if(!confirm('Re-decode '+ents.length+' saved vehicle'+(ents.length===1?'':'s')+' from their VINs? Year / make / model is replaced with the latest decoded details (engine, drive, transmission and so on). Plates, owners and past invoices are not changed.'))return;
+  const btn=$('vinUpdBtn'),label=btn?btn.textContent:'';if(btn)btn.disabled=true;
+  let ch=0,same=0,fail=0,i=0;
+  for(const v of ents){
+    i++;if(btn)btn.textContent='Updating '+i+' of '+ents.length+'…';
+    const y=await decodeVin(v.vin);
+    if(!y){fail++;}else if(y===v.ymm){same++;}else{v.ymm=y;ch++;}
+    await new Promise(r=>setTimeout(r,150));
+  }
+  if(ch)saveVehs(db);
+  const cur=normVin($('vVin').value),hit=cur&&Object.values(db).find(v=>v.vin===cur);
+  if(hit&&hit.ymm&&$('vYMM').value!==hit.ymm){$('vYMM').value=hit.ymm;$('vYMM').dataset.auto=hit.ymm;autosave();}
+  if(btn){btn.disabled=false;btn.textContent=label;}
+  toast('✓ '+ch+' updated, '+same+' already current'+(fail?', '+fail+' could not be decoded (check internet or VIN)':''),!!fail&&!ch);
 }
 
 try{fmtSetup();}catch(e){console.error('fmtSetup',e);}
