@@ -318,6 +318,8 @@
   }
   .printbtn{display:none!important}
   body.showprint .printbtn{display:inline-block!important}
+  #dataBanner{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#fff7e0;border:1px solid #ecd48a;border-radius:6px;padding:8px 10px;margin-bottom:8px;font-size:13px}
+  #dataBanner[hidden]{display:none}
   .acwrap{position:relative}
   .acbox{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1px solid #b9c2cc;border-radius:4px;box-shadow:0 4px 14px #0003;max-height:260px;overflow:auto}
   .acbox div{padding:9px 10px;font-size:14px;cursor:pointer;border-bottom:1px solid #f0f1f3}
@@ -698,6 +700,7 @@
     <button id="dataTabCust" onclick="setDataTab('cust')">Customers</button>
     <button id="dataTabVeh" onclick="setDataTab('veh')">Vehicles</button>
   </div>
+  <div id="dataBanner" hidden></div>
   <input id="dataSearch" placeholder="Search..." oninput="renderData()" style="margin-bottom:10px">
   <div style="max-height:52vh;overflow:auto"><table><thead id="dataHead"></thead><tbody id="dataBody"></tbody></table></div>
   <p style="font-size:12px;color:#666;margin-bottom:0" id="dataNote"></p>
@@ -1705,8 +1708,8 @@ let dataTab='cust';
 function updateDataCount(){
   $('dataCount').textContent=Object.keys(LS.get('customers',{})).length+' customers • '+Object.keys(getVehs()).length+' vehicles saved';
 }
-function openData(tab){toggleDrawer(false);dataTab=tab||dataTab;$('dataSearch').value='';renderData();dataDlg.showModal();}
-function setDataTab(t){dataTab=t;renderData();}
+function openData(tab){pendingOwner=null;toggleDrawer(false);dataTab=tab||dataTab;$('dataSearch').value='';renderData();dataDlg.showModal();}
+function setDataTab(t){pendingOwner=null;dataTab=t;renderData();}
 async function vinFillYmm(vinEl,ymmEl,st,after){
   const v=normVin(vinEl.value);vinEl.value=v;
   if(VIN_RE.test(v)){
@@ -1736,7 +1739,7 @@ function propagateCust(oldKey,c){
   }
   return n;
 }
-function ownerCell(initial){
+function ownerCell(initial,ctx){
   let owners=(initial||[]).slice();
   const box=document.createElement('div');box.className='ownbox';
   Object.defineProperty(box,'value',{get:()=>owners.join(', ')});
@@ -1756,13 +1759,7 @@ function ownerCell(initial){
     const nw=document.createElement('option');nw.value='__new__';nw.textContent='➕ New customer…';sel.appendChild(nw);
     sel.onchange=()=>{
       let v=sel.value;if(!v)return;
-      if(v==='__new__'){
-        v=(prompt('New customer name:')||'').trim();
-        if(!v){draw();return;}
-        const hit=findCust(v);
-        if(hit)v=hit[0];
-        else{const all=LS.get('customers',{});all[v]={cName:v,cPhone:'',cEmail:'',cAddr:''};LS.set('customers',all);refreshCustomers();updateDataCount();}
-      }
+      if(v==='__new__'){draw();startNewCustomer(ctx);return;}
       if(!owners.some(o=>nm(o)===nm(v)))owners.push(v);
       draw();box.dispatchEvent(new Event('change'));
     };
@@ -1773,6 +1770,10 @@ function ownerCell(initial){
 function renderData(){
   const isC=dataTab==='cust',q=$('dataSearch').value.toLowerCase();
   $('dataTitle').textContent=isC?'Customers':'Vehicles';
+  const bn=$('dataBanner');
+  if(bn){bn.hidden=!(isC&&pendingOwner);bn.textContent='';
+    if(!bn.hidden){const t=document.createElement('span');t.textContent='Adding a new owner for '+pendingOwner.label+'. Fill in the details in the highlighted row and click Add. You will go straight back to Vehicles.';
+      const cb=document.createElement('button');cb.type='button';cb.className='sec';cb.textContent='Cancel';cb.onclick=()=>{pendingOwner=null;dataTab='veh';renderData();};bn.append(t,cb);}}
   $('dataTabCust').classList.toggle('on',isC);$('dataTabVeh').classList.toggle('on',!isC);
   $('dataNote').textContent=isC
     ?'Edits save automatically and also update the open work orders for that customer. Completed invoices keep the details they were saved with. Renaming a customer also updates the owner on their vehicles.'
@@ -1786,15 +1787,18 @@ function renderData(){
   let rows=0;
   {
     const nr=document.createElement('tr');nr.className='newrow';
-    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mkT('','Year / Make / Model, engine, drive, transmission'),ownerCell([])];
+    let nf;const ctxNew={key:null,draft:()=>({plate:nf[0].value,vin:nf[1].value,ymm:nf[2].value,owners:nf[3].value})};
+    nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mkT('','Year / Make / Model, engine, drive, transmission'),ownerCell([],ctxNew)];
     const ab=document.createElement('button');ab.type='button';ab.textContent='Add';ab.title=isC?'Add customer':'Add vehicle';
     const doAdd=()=>{
       if(isC){
         const nn=nf[0].value.trim();if(!nn){alert('Enter the customer name.');return;}
-        if(findCust(nn)){alert('A customer with that name already exists.');return;}
+        {const ex=findCust(nn);if(ex){if(pendingOwner){finishPendingOwner(ex[0]);return;}alert('A customer with that name already exists.');return;}}
         const all=LS.get('customers',{});
         all[nn]={cName:nn,cPhone:nf[1].value.trim(),cEmail:nf[2].value.trim(),cAddr:nf[3].value.trim()};
-        LS.set('customers',all);refreshCustomers();updateDataCount();renderData();
+        LS.set('customers',all);refreshCustomers();updateDataCount();
+        if(pendingOwner){finishPendingOwner(nn);return;}
+        renderData();
       }else{
         const np=normPlate(nf[0].value),nv=normVin(nf[1].value);
         if(!np&&!nv){alert('Enter a plate or a VIN.');return;}
@@ -1812,6 +1816,7 @@ function renderData(){
       if(!isC&&el===nf[1]){const st=document.createElement('div');st.style.cssText='font-size:11px;color:#555';td.appendChild(scanBtn(el,m=>{st.textContent=m;}));td.appendChild(st);el.addEventListener('change',()=>vinFillYmm(el,nf[2],st));}
       nr.appendChild(td);});
     body.appendChild(nr);
+    if(isC&&pendingOwner)setTimeout(()=>{try{nf[0].focus();}catch(e){}},60);
   }
   if(isC){
     Object.entries(LS.get('customers',{})).filter(([k,c])=>(k+' '+(c.cPhone||'')+' '+(c.cEmail||'')+' '+(c.cAddr||'')).toLowerCase().includes(q))
@@ -2901,6 +2906,32 @@ async function updateVehiclesFromVin(){
   if(hit&&hit.ymm&&$('vYMM').value!==hit.ymm){$('vYMM').value=hit.ymm;$('vYMM').dataset.auto=hit.ymm;autosave();}
   if(btn){btn.disabled=false;btn.textContent=label;}
   toast('✓ '+ch+' updated, '+same+' already current'+(fail?', '+fail+' could not be decoded (check internet or VIN)':''),!!fail&&!ch);
+}
+let pendingOwner=null;
+function startNewCustomer(ctx){
+  let key=(ctx&&ctx.key)||null;
+  if(!key&&ctx&&ctx.draft){
+    const d=ctx.draft(),np=normPlate(d.plate),nv=normVin(d.vin);
+    if(np||nv){
+      const db=getVehs(),ex=findVeh(np,nv);
+      if(ex){key=Object.keys(db).find(k=>db[k]===ex||(db[k].vin&&db[k].vin===ex.vin&&db[k].plate===ex.plate))||null;}
+      else{
+        const owners=String(d.owners||'').split(',').map(x=>x.trim()).filter(Boolean);
+        const rec={plate:'',plates:[],vin:nv,ymm:String(d.ymm||'').trim(),owners};
+        setPlate(rec,np);key=rec.vin||rec.plate;db[key]=rec;saveVehs(db);updateDataCount();
+        if(VIN_RE.test(nv)&&!rec.ymm)decodeVin(nv).then(y=>{if(!y)return;const d2=getVehs(),r2=d2[key];if(r2&&!r2.ymm){r2.ymm=y;saveVehs(d2);if(dataDlg.open&&dataTab==='veh'&&!pendingOwner)renderData();}});
+      }
+    }
+  }
+  let label='this vehicle';
+  if(key){const v=getVehs()[key];if(v)label=v.plate||v.vin||label;}
+  pendingOwner={key,label};dataTab='cust';$('dataSearch').value='';renderData();
+}
+function finishPendingOwner(name){
+  const p=pendingOwner;pendingOwner=null;
+  if(p&&p.key){const db=getVehs(),rec=db[p.key];if(rec){rec.owners=rec.owners||[];if(!rec.owners.some(o=>nm(o)===nm(name)))rec.owners.push(name);saveVehs(db);}}
+  dataTab='veh';$('dataSearch').value='';renderData();
+  $('dataNote').textContent+=' ✓ '+name+(p&&p.key?' was added as an owner.':' was saved.');
 }
 function secSetup(){
   const root=document.querySelector('#invoice .body');if(!root)return;
