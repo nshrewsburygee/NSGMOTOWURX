@@ -561,7 +561,7 @@
       <label>Shop rate ($/hr)</label>
       <input id="defRate" type="number" step="0.01" min="0" value="95">
       <button class="sec full" style="margin-top:8px" onclick="applyRate()">Apply rate to all labour lines</button>
-      <p class="hint">New labour lines use this rate. Changing it also updates lines still at the old rate.</p>
+      <p class="hint">New labour lines use this rate and start at 0 hours. Changing the rate also updates lines still at the old rate.</p>
       <h5 class="sub">Accepted payment types</h5>
       <div id="payList"></div>
       <div class="addpay">
@@ -2282,7 +2282,7 @@ function row(sel,ph,desc='',q=1,p='',pn='',cond='',cost=''){
   return tr;
 }
 const addPart=(...a)=>row('#partsT',MODES[mode].row,...a);
-const addLab =(...a)=>row('#labT','Labour description',...a);
+const addLab =(d='',q=0,...a)=>row('#labT','Labour description',d,q,...a);
 
 function labRateInputs(){return [...document.querySelectorAll('#labT tbody tr')].map(tr=>tr.querySelector('.num'));}
 function applyRate(){
@@ -3222,7 +3222,6 @@ function openCustHistory(){
     else if(e.key==='Enter'){e.preventDefault();savePDF();}
     else if(k==='k'){e.preventDefault();openHistory();setTimeout(()=>{const h=$('histSearch');if(h){h.focus();h.select();}},80);}
   });
-  /* keep the page still while a panel or dialog is open */
   const lock=()=>{const on=$('drawer').classList.contains('open')||[...document.querySelectorAll('dialog')].some(d=>d.open);document.body.classList.toggle('noscroll',on);};
   new MutationObserver(lock).observe($('drawer'),{attributes:true,attributeFilter:['class']});
   document.querySelectorAll('dialog').forEach(d=>{new MutationObserver(lock).observe(d,{attributes:true,attributeFilter:['open']});d.addEventListener('close',lock);});
