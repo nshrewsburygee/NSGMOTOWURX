@@ -1785,6 +1785,9 @@ function applyDoc(){
   const st=$('docStatus').value,wo=st==='workorder',es=st==='estimate',h=document.body.dataset.use!=='business';
   document.body.dataset.doc=es?'estimate':wo?'workorder':'invoice';
   const ti=document.querySelector('#invoice .title');if(ti)ti.textContent=docTitle(st);
+  {const Mo=MODES[mode]||MODES.vehicle,sh=document.querySelector('#invoice [data-k=secS]');
+   if(sh)sh.textContent=es?(mode==='property'?'Requested Work':'Requested Services'):Mo.secS;
+   $('services').placeholder=es?'Describe the work requested...':Mo.phS;}
   const lb=$('invNo').parentElement.querySelector('label');if(lb)lb.textContent=es?'Estimate #':wo?(h?'Job #':'Work Order #'):(h?'Statement #':'Invoice #');
 }
 function toast(msg,bad){
@@ -2211,6 +2214,7 @@ function applyMode(m,persist){
   $('modeVehicle').classList.toggle('on',mode==='vehicle');
   $('modeProperty').classList.toggle('on',mode==='property');
   setBrand();updateCatCount();
+  try{applyDoc();}catch(e){}
   if(persist){LS.raw('pref_docType',mode);autosave();}
 }
 $('propName').addEventListener('input',()=>{LS.set('pref_propName',$('propName').value);setBrand();});
@@ -3172,7 +3176,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 2';
+const APP_VER='11 Dec 2026, build 3';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
