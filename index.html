@@ -537,6 +537,9 @@
   html.dark .banner{filter:invert(1) hue-rotate(180deg)}
   html.dark .banner img{filter:none}
   @media print{#stickyTot{display:none!important}html.dark{filter:none}body{overflow:visible!important}}
+  tr.jobhid{display:none!important}
+  .jobbar .jobother{display:none}
+  .jobbar .jobother.on{display:inline-block}
   body[data-mode=equipment] .scanic{display:none!important}
   body[data-mode=equipment] .vinrow>.clrwrap,body[data-mode=equipment] .vinrow>input{flex:1 1 100%}
   #drawer .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
@@ -591,7 +594,6 @@
         <button id="modeEquip" onclick="applyMode('equipment',true)">🚜 Equipment</button>
         <button id="modeProperty" onclick="applyMode('property',true)">🏠 Property</button>
       </div>
-      <p class="hint">Equipment is for lawn and garden machines and other small engines: serial # and unit/tag # replace VIN and plate, and engine hours replace the odometer. It keeps parts with part #s and condition, job sections, estimates, saved customers and a separate saved-equipment list. Property relabels the form for buildings (parts become materials). Anything already typed is kept when you switch. Plate/VIN auto-fill and VIN decoding work in Vehicle mode only.</p>
       <label>Business name for property invoices</label>
       <input id="propName" placeholder="NSG Moto Wurx" autocomplete="off">
       <p class="hint">Leave blank to keep the NSG Moto Wurx name.</p>
@@ -607,6 +609,10 @@
         <button class="sec" onclick="addCustomPay()">Add</button>
       </div>
       <p class="hint">Only ticked types appear in the payment dropdown and the "Accepted payment" line.</p>
+      <h5 class="sub">Credit card surcharge</h5>
+      <label>Surcharge when paying by credit card (%)</label>
+      <input id="ccDef" type="number" step="0.1" min="0" value="2" inputmode="decimal">
+      <p class="hint">Added as its own line after tax whenever the payment type is Credit card. Set 0 to turn it off. Visa and Mastercard cap it at 2.4%, and it must be disclosed to the customer before they pay.</p>
       <h5 class="sub">HST &amp; warranty</h5>
       <label>HST / GST registration #</label>
       <input id="hstNo" placeholder="123456789 RT0001" autocomplete="off">
@@ -798,6 +804,7 @@
         <div><span>Discount <select id="discType"><option value="%">%</option><option value="$">$</option></select> <input id="discVal" type="number" step="0.01" min="0" value="0"></span><span id="tDisc">-$0.00</span></div>
         <div><span>Supplies / misc $ <input id="supplies" type="number" step="0.01" min="0" value="0"></span><span id="tSup">$0.00</span></div>
         <div><span>Tax % <input id="taxRate" type="number" step="0.01" value="13"></span><span id="tTax">$0.00</span></div>
+        <div id="ccRow" style="display:none"><span>Credit card surcharge <input id="ccPct" type="number" step="0.1" min="0" value="2" style="width:60px"> %</span><span id="tCC">$0.00</span></div>
         <div class="grand"><span>TOTAL</span><span id="tTotal">$0.00</span></div>
         <div><span>Deposit / paid $ <input id="paid" type="number" step="0.01" min="0" value="0"></span><span id="tPaid">-$0.00</span></div>
         <div class="bal"><span>BALANCE DUE</span><span id="tBal">$0.00</span></div>
@@ -902,7 +909,7 @@ const catDlg=$('catDlg'), dataDlg=$('dataDlg');
 const nm=s=>(s||'').trim().toLowerCase();
 
 /* ================= Cloud sync (Firebase, passwordless email link) ================= */
-const PREF_KEYS=['invCounter','pref_defRate','pref_propName','pref_shopInfo','pref_taxRate','pref_payEnabled','pref_payCustom','pref_hstNo','pref_defWarranty','pref_geoKey'];
+const PREF_KEYS=['invCounter','pref_defRate','pref_propName','pref_shopInfo','pref_taxRate','pref_payEnabled','pref_payCustom','pref_hstNo','pref_defWarranty','pref_geoKey','pref_ccDef'];
 const COLS=['invoices','customers','vehicles','catalog','meta'];
 const enc=s=>encodeURIComponent(s);
 const Gate={
@@ -1040,6 +1047,7 @@ const Sync={
     if(g('pref_taxRate')!==null)$('taxRate').value=g('pref_taxRate');
     if(g('pref_hstNo')!==null)$('hstNo').value=g('pref_hstNo');
     if(g('pref_geoKey')!==null)$('geoKey').value=g('pref_geoKey');
+    if(g('pref_ccDef')!==null)$('ccDef').value=g('pref_ccDef');
     if(g('pref_defWarranty')!==null)$('defWarranty').value=g('pref_defWarranty');
     applyLogo();refreshCustomers();refreshCatalogLists();refreshVehLists();updateDataCount();updateCatCount();
     renderCustVehicles(false);setBrand();calc();
@@ -1176,7 +1184,7 @@ const VIN_RE=/^[A-HJ-NPR-Z0-9]{17}$/;
 function isEq(){return mode==='equipment';}
 function isVL(){return mode==='vehicle'||mode==='equipment';}
 const vkind=v=>v&&v.kind==='equipment'?'equipment':'vehicle';
-const vkey=r=>(isEq()?'EQ~':'')+(r.vin||r.plate);
+const vkey=r=>(isEq()?'EQ~':'')+(r.vin||r.plate||(isEq()?'M~'+nm(r.ymm)+'~'+nm((r.owners||[])[0]||''):''));
 const vWord=()=>isEq()?'equipment':'vehicles';
 function getVehsAll(){
   const db=LS.get('vehicles',{});
@@ -1207,10 +1215,11 @@ function saveVehs(db){
 }
 function captureVehicle(){
   const p=normPlate($('vPlate').value),n=normVin($('vVin').value),y=$('vYMM').value.trim(),cust=$('cName').value.trim();
-  if(!p&&!n)return;
+  if(!p&&!n&&!(isEq()&&y&&cust))return;
   const db=getVehs(),ents=Object.entries(db);
   let hit=n?ents.find(([,v])=>v.vin===n):null;
   if(!hit&&p)hit=ents.find(([,v])=>(v.plate===p||v.plates.includes(p))&&(!n||!v.vin));
+  if(!hit&&isEq()&&y&&cust)hit=ents.find(([,v])=>!v.vin&&!v.plate&&nm(v.ymm)===nm(y)&&v.owners.some(o=>nm(o)===nm(cust)));
   const rec=hit?hit[1]:{plate:'',plates:[],vin:'',ymm:'',owners:[]};
   setPlate(rec,p);if(n)rec.vin=n;if(y)rec.ymm=y;
   if(cust&&!rec.owners.some(o=>nm(o)===nm(cust)))rec.owners.push(cust);
@@ -1244,7 +1253,7 @@ function renderCustVehicles(auto){
   const lab=document.createElement('span');lab.textContent=(isEq()?'Equipment':'Vehicles')+' on file for '+$('cName').value.trim()+':';box.appendChild(lab);
   const sel=document.createElement('select');
   const o0=document.createElement('option');o0.value='';o0.textContent=isEq()?'Choose equipment…':'Choose a vehicle…';sel.appendChild(o0);
-  list.forEach((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(ymmShort(v.ymm)||(isEq()?'Equipment':'Vehicle'))+' · '+(v.plate||v.vin);sel.appendChild(o);});
+  list.forEach((v,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=(ymmShort(v.ymm)||(isEq()?'Equipment':'Vehicle'))+((v.plate||v.vin)?' · '+(v.plate||v.vin):'');sel.appendChild(o);});
   sel.onchange=()=>{if(sel.value==='')return;const v=list[+sel.value];sel.value='';pickVeh(v);};
   box.appendChild(sel);
   if(auto&&list.length===1&&!$('vPlate').value.trim()&&!$('vVin').value.trim()&&!$('vYMM').value.trim())pickVeh(list[0]);
@@ -1992,7 +2001,7 @@ function renderData(){
         renderData();
       }else{
         const np=normPlate(nf[0].value),nv=normVin(nf[1].value);
-        if(!np&&!nv){alert('Enter a plate or a VIN.');return;}
+        if(!np&&!nv&&!(isEq()&&nf[2].value.trim())){alert(isEq()?'Enter a serial #, a tag # or the make / model.':'Enter a plate or a VIN.');return;}
         if(findVeh(np,nv)){alert('That vehicle is already saved.');return;}
         const owners=nf[3].value.split(',').map(x=>x.trim()).filter(Boolean);
         const rec={plate:'',plates:[],vin:nv,ymm:nf[2].value.trim(),owners};
@@ -2038,7 +2047,7 @@ function renderData(){
         const upd=()=>{
           const db=getVehs();const rec=db[key];if(!rec){renderData();return;}
           const np=normPlate(f[0].value),nv=normVin(f[1].value);
-          if(!np&&!nv){renderData();return;}
+          if(!np&&!nv&&!(isEq()&&f[2].value.trim())){renderData();return;}
           if(np&&np!==rec.plate)setPlate(rec,np);
           rec.vin=nv;rec.ymm=f[2].value.trim();
           rec.owners=f[3].value.split(',').map(s=>s.trim()).filter(Boolean);
@@ -2220,7 +2229,7 @@ function buildPay(sel){
   s.value=cur||'';
   $('acceptLine').textContent=list.length?'Accepted payment: '+list.join(', '):'';
 }
-$('payMethod').addEventListener('change',autosave);
+$('payMethod').addEventListener('change',()=>{calc();autosave();});
 
 /* ---------- invoice type ---------- */
 const MODES={
@@ -2228,7 +2237,7 @@ const MODES={
     ph1:'Auto-fills from plate or VIN',ph2:'17-character VIN',ph3:'e.g. ABCD 123',ph4:'',secS:'Services Rendered',phS:'Describe work performed...',
     secP:'Parts',addP:'+ Add part',row:'Part description',lblParts:'Parts',tag:'CARS • MOTORCYCLES • CUSTOM COMPONENTS',pn:true},
   equipment:{secV:'Equipment',v1:'Make / Model / Year',v2:'Serial #',v3:'Unit / tag #',v4:'Engine hours in',v7:'Engine hours out',v8:'Date authorized',v5:'Date In',v6:'Date Out',
-    ph1:'e.g. Honda HRX217 push mower',ph2:'Serial number from the data plate',ph3:'Optional',ph4:'',secS:'Services Rendered',phS:'Describe work performed...',
+    ph1:'e.g. Honda HRX217 push mower, 2019',ph2:'Optional, if it has one',ph3:'Optional',ph4:'',secS:'Services Rendered',phS:'Describe work performed...',
     secP:'Parts',addP:'+ Add part',row:'Part description',lblParts:'Parts',tag:'LAWN & GARDEN • SMALL ENGINE REPAIR',pn:true},
   property:{secV:'Property',v1:'Property address',v2:'Unit / Lot #',v3:'Property type',v4:'Work order / Permit #',v5:'Date Started',v6:'Date Completed',
     ph1:'e.g. 123 Main St, Barrie ON',ph2:'',ph3:'Residential / Condo / Commercial',ph4:'',secS:'Work Performed',phS:'Describe maintenance / repairs completed...',
@@ -2382,16 +2391,20 @@ function calc(){
   const sup=parseFloat($('supplies').value)||0;
   const taxable=sub-disc+sup;
   const tax=taxable*(parseFloat($('taxRate').value)||0)/100;
-  const total=taxable+tax, paid=parseFloat($('paid').value)||0, bal=total-paid;
+  const pre=taxable+tax,pm0=$('payMethod').value;
+  const cr=(/credit/i.test(pm0)&&!/debit/i.test(pm0))?(parseFloat($('ccPct').value)||0):0;
+  const cc=Math.round(pre*cr)/100;
+  $('ccRow').style.display=cr>0?'':'none';$('tCC').textContent=money(cc);
+  const total=pre+cc, paid=parseFloat($('paid').value)||0, bal=total-paid;
   $('tParts').textContent=money(p); $('tLab').textContent=money(l); $('tSub').textContent=money(sub);
   $('tDisc').textContent='-'+money(disc); $('tSup').textContent=money(sup); $('tTax').textContent=money(tax);
   $('tTotal').textContent=money(total); $('tPaid').textContent='-'+money(paid); $('tBal').textContent=money(Math.max(bal,0));
   applyDoc();$('stamp').style.display=(total>0&&bal<=0.004&&$('docStatus').value==='invoice')?'block':'none';
-  totals={total,bal};estCheck(total);mineCalc();vehHistSoon();try{updJobSubs();}catch(e){}
+  totals={total,bal};estCheck(total);mineCalc();vehHistSoon();try{updJobSubs();}catch(e){}try{const a=document.activeElement;if(!a||!a.closest||!a.closest('#partsT,#labT'))updJobVis();}catch(e){}
 }
 
 function getData(){
-  const d={docType:mode,payMethod:$('payMethod').value};FIELDS.forEach(f=>d[f]=$(f).value);
+  const d={docType:mode,payMethod:$('payMethod').value,ccPct:$('ccPct').value};FIELDS.forEach(f=>d[f]=$(f).value);
   d.parts=[...document.querySelectorAll('#partsT tbody tr:not(.jobrow)')].map(rowArr);
   d.labour=[...document.querySelectorAll('#labT tbody tr:not(.jobrow)')].map(rowArr);
   d.partJobs=jobMarks('#partsT');d.labJobs=jobMarks('#labT');
@@ -2403,6 +2416,7 @@ function setData(d){
   $('docStatus').value=d.docStatus||'invoice';$('cName').dataset.prev=$('cName').value;
   ['vYMM','vVin','vPlate'].forEach(f=>delete $(f).dataset.auto);vinMsg('');
   buildPay(d.payMethod||'');
+  $('ccPct').value=d.ccPct!==undefined?d.ccPct:(d.invNo?'0':String(LS.get('pref_ccDef',2)));
   document.querySelector('#partsT tbody').innerHTML='';
   document.querySelector('#labT tbody').innerHTML='';
   {const np=(d.parts||[]).length,nl=(d.labour||[]).length;
@@ -2733,6 +2747,7 @@ async function buildPDF(opts){
       if(tr.classList.contains('jobrow')){jn++;let sb=0,nx=tr.nextElementSibling;while(nx&&!nx.classList.contains('jobrow')){const q1=nx.querySelector('.qty'),p1=nx.querySelector('.num');if(q1&&p1)sb+=(parseFloat(q1.value)||0)*(parseFloat(p1.value)||0);nx=nx.nextElementSibling;}pend={name:T(((tr.querySelector('.jobname')||{}).value||'').trim())||('Job '+jn),sub:T(money(sb))};return;}
       const g=q=>{const e=tr.querySelector(q);return e?e.value:'';};
       const d=g('.d'),pn=isPart?g('.pnin'):'',q=g('.qty'),p=g('.num'),cond=isPart?g('.cond'):'';
+      if(!d.trim()&&!pn.trim()&&!(parseFloat(p)>0))return;
       if(!isPart&&!(parseFloat(q)>0))return;
       const pr=p===''?'':parseFloat(p).toFixed(2);
       const tot=T(tr.querySelector('.tot').textContent);
@@ -2766,13 +2781,15 @@ async function buildPDF(opts){
   if(dv>0)tr.push(['Discount ('+($('discType').value==='%'?dv+'%':'$'+dv.toFixed(2))+')',txt('tDisc')]);
   if(sup>0)tr.push(['Supplies / misc',txt('tSup')]);
   if(tx>0)tr.push(['Tax ('+tx+'%)',txt('tTax')]);
+  const ccOn=$('ccRow').style.display!=='none',ccp=parseFloat($('ccPct').value)||0;
+  if(ccOn)tr.push(['Credit card surcharge ('+ccp+'%)',txt('tCC')]);
   tr.push(['TOTAL',txt('tTotal'),'b']);
   if(paid>0)tr.push(['Deposit / paid',txt('tPaid')]);
   tr.push(['BALANCE DUE',txt('tBal'),'big']);
   const tw=215,rowH=r=>r[2]==='big'?24:17;
   const totH=tr.reduce((a,r)=>a+rowH(r),0);
   const pm=$('payMethod').value?T($('payMethod').selectedOptions[0].text):'';
-  const acc=lines(txt('acceptLine'),CW-tw-16-12,7.5);
+  const acc=lines(txt('acceptLine'),CW-tw-16-12,7.5).concat(ccOn?lines('A '+ccp+'% surcharge applies when paying by credit card.',CW-tw-16-12,7.5):[]);
   const leftH=Math.max(totH,16+(pm?16:0)+acc.length*9+10);
   y+=12;ensure(leftH+80);
   const top=y,lw=CW-tw-12;
@@ -3148,7 +3165,7 @@ function startNewCustomer(ctx){
   let key=(ctx&&ctx.key)||null;
   if(!key&&ctx&&ctx.draft){
     const d=ctx.draft(),np=normPlate(d.plate),nv=normVin(d.vin);
-    if(np||nv){
+    if(np||nv||(isEq()&&String(d.ymm||'').trim())){
       const db=getVehs(),ex=findVeh(np,nv);
       if(ex){key=Object.keys(db).find(k=>db[k]===ex||(db[k].vin&&db[k].vin===ex.vin&&db[k].plate===ex.plate))||null;}
       else{
@@ -3238,7 +3255,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 7';
+const APP_VER='11 Dec 2026, build 8';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
@@ -3251,12 +3268,21 @@ function addJob(name,sel){
   sel=sel||'#partsT';const isLab=sel==='#labT';
   const tb=document.querySelector(sel+' tbody');
   const tr=document.createElement('tr');tr.className='jobrow';
-  tr.innerHTML='<td class="jobtd" colspan="8"><div class="jobbar"><input class="jobname" placeholder="Job name (e.g. Oil change)" autocomplete="off" aria-label="Job name"><span class="jobsub">$0.00</span><button type="button" class="sec addrow noprint jobadd" title="Add a line to this job">'+(isLab?'+ Labour':'+ Part')+'</button><button type="button" class="del noprint" tabindex="-1" title="Remove this job heading (the lines stay)" aria-label="Remove job heading">×</button></div></td>';
+  tr.innerHTML='<td class="jobtd" colspan="8"><div class="jobbar"><input class="jobname" placeholder="Job name (e.g. Oil change)" autocomplete="off" aria-label="Job name"><span class="jobsub">$0.00</span><button type="button" class="sec addrow noprint jobadd" title="Add a line to this job">'+(isLab?'+ Labour':'+ Part')+'</button><button type="button" class="sec addrow noprint jobother" title="'+(isLab?'Add parts to this job':'Add labour to this job')+'">'+(isLab?'+ Part':'+ Labour')+'</button><button type="button" class="del noprint" tabindex="-1" title="Remove this job heading (the lines stay)" aria-label="Remove job heading">×</button></div></td>';
   tr.querySelector('.jobname').value=name||'';
   tr.querySelector('.jobadd').addEventListener('click',()=>{
     const nr=isLab?addLab():addPart();let n=tr.nextElementSibling;
     while(n&&!n.classList.contains('jobrow'))n=n.nextElementSibling;
     tb.insertBefore(nr,n);const d=nr.querySelector('.d');if(d)d.focus();calc();autosave();
+  });
+  tr.querySelector('.jobother').addEventListener('click',()=>{
+    const i=[...tb.querySelectorAll('tr.jobrow')].indexOf(tr),os=isLab?'#partsT':'#labT';
+    const oh=document.querySelectorAll(os+' tbody tr.jobrow')[i];if(!oh)return;
+    oh.dataset.show='1';
+    let n=oh.nextElementSibling,tg=null;
+    while(n&&!n.classList.contains('jobrow')){if(!tg)tg=n;n=n.nextElementSibling;}
+    if(!tg){tg=isLab?addPart():addLab();oh.parentNode.insertBefore(tg,n);}
+    updJobVis();const d=tg.querySelector('.d');if(d)d.focus();
   });
   tr.querySelector('.del').addEventListener('click',()=>{
     const i=[...tb.querySelectorAll('tr.jobrow')].indexOf(tr);
@@ -3273,6 +3299,24 @@ function addJobSection(){
   addPart();addLab();calc();autosave();
   const i=hp.querySelector('.jobname');if(i){i.focus();i.select();}
 }
+function updJobVis(){
+  const act=document.activeElement;
+  const P=[...document.querySelectorAll('#partsT tbody tr.jobrow')],L=[...document.querySelectorAll('#labT tbody tr.jobrow')];
+  const grp=h=>{const o=[];let n=h.nextElementSibling;while(n&&!n.classList.contains('jobrow')){o.push(n);n=n.nextElementSibling;}return o;};
+  const has=(rows,lab)=>rows.some(r=>{const g=q=>((r.querySelector(q)||{}).value||'').trim();const d=g('.d'),pn=g('.pnin'),q=parseFloat(g('.qty'))||0,p=parseFloat(g('.num'))||0;return lab?!!(d||q>0):!!(d||pn||p>0);});
+  P.forEach((ph,i)=>{
+    const lh=L[i];if(!lh)return;
+    const pr=grp(ph),lr=grp(lh),hp=has(pr,false),hl=has(lr,true);
+    const foc=rows=>!!act&&rows.some(r=>r.contains(act));
+    const hideP=!hp&&hl&&ph.dataset.show!=='1'&&!foc(pr);
+    const hideL=!hl&&hp&&lh.dataset.show!=='1'&&!foc(lr);
+    [[ph,pr,hideP],[lh,lr,hideL]].forEach(([h,rows,hide])=>{h.classList.toggle('jobhid',hide);rows.forEach(r=>r.classList.toggle('jobhid',hide));});
+    ph.querySelector('.jobother').classList.toggle('on',hideL);
+    lh.querySelector('.jobother').classList.toggle('on',hideP);
+    if(hp&&hl){delete ph.dataset.show;delete lh.dataset.show;}
+  });
+}
+document.addEventListener('focusout',()=>setTimeout(updJobVis,200));
 function updJobSubs(){
   JOBSEL.forEach(s=>document.querySelectorAll(s+' tbody tr.jobrow').forEach(h=>{
     let t=0,n=h.nextElementSibling;
@@ -3453,7 +3497,7 @@ function openCustHistory(){
   ['aiScan','addrSuggest','showPrint','themePick'].forEach(id=>{const e=$(id);if(e)e.addEventListener('change',()=>{stat.textContent='✓ Saved '+fmt();stat.classList.add('ok');});});
   $('setSaveBtn').addEventListener('click',async()=>{
     const btn=$('setSaveBtn');btn.disabled=true;btn.textContent='Saving…';
-    ['shopInfo','taxRate','hstNo','defWarranty','propName','geoKey'].forEach(id=>{const e=$(id);if(e)e.dispatchEvent(new Event('input',{bubbles:true}));});
+    ['shopInfo','taxRate','hstNo','defWarranty','propName','geoKey','ccDef'].forEach(id=>{const e=$(id);if(e)e.dispatchEvent(new Event('input',{bubbles:true}));});
     ['appCheckKey','defRate'].forEach(id=>{const e=$(id);if(e)e.dispatchEvent(new Event('change',{bubbles:true}));});
     try{LS.set('pref_defRate',$('defRate').value);}catch(e){}
     try{savePay();}catch(e){}
@@ -3470,7 +3514,7 @@ function openCustHistory(){
   const r=LS.get('pref_defRate',null);if(r!==null)$('defRate').value=r;
   lastRate=$('defRate').value;
   const pn=LS.get('pref_propName',null);if(pn!==null)$('propName').value=pn;
-  ['shopInfo','taxRate','hstNo','defWarranty','geoKey'].forEach(k=>{const v=LS.get('pref_'+k,null);if(v!==null)$(k).value=v;
+  ['shopInfo','taxRate','hstNo','defWarranty','geoKey','ccDef'].forEach(k=>{const v=LS.get('pref_'+k,null);if(v!==null)$(k).value=v;
     $(k).addEventListener('input',()=>LS.set('pref_'+k,$(k).value));});
   applyUse();
   applyMode(LS.get('pref_docType','vehicle'),false);
