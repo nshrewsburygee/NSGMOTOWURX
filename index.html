@@ -323,6 +323,9 @@
   #dataTools{display:flex;gap:8px;margin-bottom:10px}
   #dataTools #dataSearch{flex:1;min-width:0;margin:0}
   #dataTools #dataSort{flex:0 0 auto;width:auto;max-width:48%}
+  .paidtag{display:inline-block;background:#e3f4ea;color:#1a7f4b;border:1px solid #b7e0c7;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;white-space:nowrap}
+  #histClear{display:none;background:#e3f4ea;border:1px solid #b7e0c7;color:#14633b;border-radius:6px;padding:7px 10px;margin:0 0 8px;font-size:13px;font-weight:600}
+  #histClear.on{display:block}
   .acbox{position:fixed;z-index:6000;background:#fff;border:1px solid #b9c2cc;border-radius:6px;box-shadow:0 6px 18px #0004;max-height:240px;overflow:auto;overscroll-behavior:contain}
   .acbox[hidden]{display:none}
   .acbox div{padding:10px 12px;font-size:14px;cursor:pointer;border-bottom:1px solid #f0f1f3;color:#222;text-align:left}
@@ -804,7 +807,7 @@
   </div>
   <input id="histSearch" placeholder="Search by invoice #, customer, vehicle / property..." oninput="renderHistory()" style="margin:10px 0">
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-    <select id="histFilter" onchange="renderHistory()" style="flex:1 1 150px;width:auto"><option value="">All</option><option value="estimate">Estimates</option><option value="workorder">Open jobs</option><option value="invoice">Finished</option><option value="unpaid">Not paid up</option></select>
+    <select id="histFilter" onchange="renderHistory()" style="flex:1 1 150px;width:auto"><option value="">All</option><option value="estimate">Estimates</option><option value="workorder">Open jobs</option><option value="invoice">Finished</option><option value="unpaid">Not paid up</option><option value="paid">Paid in full</option></select>
     <select id="histPeriod" onchange="renderHistory()" style="flex:1 1 150px;width:auto"><option value="">All dates</option><option value="m0">This month</option><option value="m1">Last month</option><option value="y0">This year</option><option value="y1">Last year</option></select>
   </div>
   <div id="histSum"></div>
@@ -2420,6 +2423,7 @@ function blankDoc(kind){
 const hist=$('hist');
 function openHistory(){$('histSearch').value='';renderHistory();hist.showModal();}
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isPaidInv=d=>(d.docStatus||'invoice')==='invoice'&&typeof d.balance==='number'&&d.balance<=0.004&&(d.totalAmt||0)>0.004;
 function renderHistory(){
   const q=$('histSearch').value.toLowerCase().trim(),qc=q.replace(/[\s\-]/g,'');
   const f=$('histFilter').value,per=$('histPeriod').value;
@@ -2435,15 +2439,20 @@ function renderHistory(){
     return true;
   };
   const all=Object.values(LS.get('invoices',{})).sort((a,b)=>{const k=x=>x.invNo.replace(/^[A-Z]+-/,'');return k(a)<k(b)?1:-1;})
-    .filter(d=>!f||(f==='unpaid'?(st(d)==='invoice'&&d.balance>0.004):st(d)===f))
+    .filter(d=>!f||(f==='unpaid'?(st(d)==='invoice'&&d.balance>0.004):f==='paid'?isPaidInv(d):st(d)===f))
     .filter(inPer)
     .filter(d=>{const h=[d.invNo,d.cName,d.cPhone,d.vYMM,d.vPlate,d.vVin].join(' ').toLowerCase();return !q||h.includes(q)||h.replace(/[\s\-]/g,'').includes(qc);});
   const inv=all.filter(d=>st(d)==='invoice');
   const sum=inv.reduce((a,d)=>a+(d.totalAmt||0),0),owing=inv.reduce((a,d)=>a+Math.max(d.balance||0,0),0);
   $('histSum').textContent=all.length+' shown • '+inv.length+' finished totalling '+money(sum)+' • still owing '+money(owing);
+  {let hc=$('histClear');if(!hc){hc=document.createElement('div');hc.id='histClear';$('histSum').before(hc);}
+   const none=owing<0.005&&inv.length>0;
+   if(none){hc.textContent='✓ Nothing owing: '+(inv.length===1?'this finished job is':'all '+inv.length+' finished jobs shown are')+' paid in full'+(q?' (no balance for this search)':'');}
+   else if(f==='unpaid'&&!all.length){hc.textContent='✓ Nobody owes you anything. Every finished job is paid in full.';}
+   hc.classList.toggle('on',none||(f==='unpaid'&&!all.length));}
   const tag=d=>st(d)==='workorder'?' <span class="tag">OPEN</span>':st(d)==='estimate'?' <span class="tag" style="background:#6b46c1">EST</span>':'';
   $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${tag(d)}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}<span class="ymmS" title="${esc(d.vYMM)}">${esc(ymmShort(d.vYMM))}</span>${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
-   <td style="text-align:right">${money(d.totalAmt)}${st(d)==='invoice'&&d.balance>0.004?' <small style="color:#c33">(owing)</small>':''}</td>
+   <td style="text-align:right">${money(d.totalAmt)}${st(d)==='invoice'?(d.balance>0.004?' <small style="color:#c33">(owing)</small>':isPaidInv(d)?' <span class="paidtag">✓ Paid in full</span>':''):''}</td>
    <td style="white-space:nowrap"><button class="addrow" onclick="loadInv('${d.invNo}')">Open</button> <button class="sec addrow" onclick="dupInv('${d.invNo}')" title="Copy into a new job">Copy</button>${st(d)==='invoice'&&d.balance>0.004?' <button class="addrow" style="background:#1a7f4b" onclick="markPaid(\''+d.invNo+'\')">Paid</button>':''} <button class="del" onclick="delInv('${d.invNo}')">×</button></td></tr>`).join('')
    ||'<tr><td colspan="6" style="padding:14px;color:#888">Nothing matches. Jobs, estimates and statements appear here after you tap Save, or save, print or email a PDF.</td></tr>';
 }
