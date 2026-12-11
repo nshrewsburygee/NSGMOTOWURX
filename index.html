@@ -326,6 +326,13 @@
   .paidtag{display:inline-block;background:#e3f4ea;color:#1a7f4b;border:1px solid #b7e0c7;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;white-space:nowrap}
   #histClear{display:none;background:#e3f4ea;border:1px solid #b7e0c7;color:#14633b;border-radius:6px;padding:7px 10px;margin:0 0 8px;font-size:13px;font-weight:600}
   #histClear.on{display:block}
+  tr.jobrow td.jobtd{padding:12px 0 4px;border:0;background:transparent}
+  .jobbar{display:flex;align-items:center;gap:8px;background:#eef1f5;border-left:4px solid var(--accent);border-radius:4px;padding:5px 8px}
+  .jobbar .jobname{flex:1;min-width:0;font-weight:700;border:1px solid transparent!important;background:transparent;padding:4px 6px}
+  .jobbar .jobname:focus{background:#fff;border-color:var(--border-strong)!important}
+  .jobsub{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .jobbar .addrow{margin:0;padding:4px 10px;font-size:12px;white-space:nowrap}
+  .jobbar .del{flex:0 0 auto}
   .acbox{position:fixed;z-index:6000;background:#fff;border:1px solid #b9c2cc;border-radius:6px;box-shadow:0 6px 18px #0004;max-height:240px;overflow:auto;overscroll-behavior:contain}
   .acbox[hidden]{display:none}
   .acbox div{padding:10px 12px;font-size:14px;cursor:pointer;border-bottom:1px solid #f0f1f3;color:#222;text-align:left}
@@ -414,6 +421,10 @@
     #invoice tbody td:not([class]) input{font-size:15px;padding:6px 8px;min-height:36px}
     #invoice button.del{width:30px;height:34px;padding:0;font-size:18px;line-height:1}
     #invoice .addrow{font-size:14px;padding:8px 10px;min-height:38px;margin-top:6px}
+    #invoice tbody tr.jobrow{display:block;padding:8px 0 0;border-bottom:0}
+    #invoice tbody td.jobtd{display:block;padding:6px 0 2px}
+    .jobbar{flex-wrap:wrap}.jobbar .jobname{flex:1 1 100%;font-size:15px}
+    #invoice .jobbar .addrow{min-height:36px;margin:0}
     .mkwrap{display:flex;width:100%;margin-top:6px}
     #markupPct{font-size:15px}
     .totals div{font-size:14px}
@@ -747,7 +758,7 @@
 
     <h3 data-k="secP">Parts</h3>
     <table id="partsT"><thead><tr><th class="pn">Part #</th><th>Description</th><th class="cn">Condition</th><th class="r cq">Qty</th><th class="int cc noprint">My cost</th><th class="r cp">Unit Price</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
-    <button class="sec addrow noprint" data-k="addP" onclick="addPart()">+ Add part</button> <button class="sec addrow noprint" onclick="priceAtCost()">Charge parts at my cost</button> <span class="mkwrap noprint"><input id="markupPct" type="number" step="0.1" min="0" placeholder="Markup %" inputmode="decimal" autocomplete="off"><button class="sec addrow noprint" onclick="applyMarkup()">Apply markup</button></span>
+    <button class="sec addrow noprint" data-k="addP" onclick="addPart()">+ Add part</button> <button class="sec addrow noprint" onclick="addJobSection()" title="Split the parts into separate jobs, e.g. oil change and brakes">+ Add job section</button> <button class="sec addrow noprint" onclick="priceAtCost()">Charge parts at my cost</button> <span class="mkwrap noprint"><input id="markupPct" type="number" step="0.1" min="0" placeholder="Markup %" inputmode="decimal" autocomplete="off"><button class="sec addrow noprint" onclick="applyMarkup()">Apply markup</button></span>
 
     <h3>Labour</h3>
     <table id="labT"><thead><tr><th>Description</th><th class="r cq">Hours</th><th class="r cp">Rate</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
@@ -1823,7 +1834,7 @@ function convertDoc(to){
   if(toInv&&!ready())return;
   if(toInv&&biz&&mode==='vehicle'){
     const issues=[];
-    const miss=[...document.querySelectorAll('#partsT tbody tr')].filter(tr=>tr.querySelector('.d').value.trim()&&!tr.querySelector('.cond').value).length;
+    const miss=[...document.querySelectorAll('#partsT tbody tr:not(.jobrow)')].filter(tr=>tr.querySelector('.d').value.trim()&&!tr.querySelector('.cond').value).length;
     if(miss)issues.push(miss+' part(s) with no condition (New OEM, New non-OEM, Used or Reconditioned)');
     if(!$('vOdo').value.trim())issues.push('Odometer in');
     if(!$('vAuth').value)issues.push('Date authorized');
@@ -2047,7 +2058,7 @@ function captureCatalog(){
   const c=getCat();
   [['#partsT','parts'],['#labT','labour']].forEach(([sel,k])=>{
     const isL=k==='labour',f=isL?'hours':'price';
-    document.querySelectorAll(sel+' tbody tr').forEach(tr=>{
+    document.querySelectorAll(sel+' tbody tr:not(.jobrow)').forEach(tr=>{
       const [name0,q,p,pn0]=rowArr(tr);const name=name0.trim(),pn=isL?'':pn0.trim();
       if(!name&&!pn)return;
       const val=isL?(parseFloat(q)||0):(parseFloat(p)||0);
@@ -2318,7 +2329,7 @@ $('defRate').addEventListener('input',()=>{
 
 function sumTable(sel){
   let s=0;
-  document.querySelectorAll(sel+' tbody tr').forEach(tr=>{
+  document.querySelectorAll(sel+' tbody tr:not(.jobrow)').forEach(tr=>{
     const t=(parseFloat(tr.querySelector('.qty').value)||0)*(parseFloat(tr.querySelector('.num').value)||0);
     tr.querySelector('.tot').textContent=money(t); s+=t;
   });
@@ -2337,12 +2348,13 @@ function calc(){
   $('tDisc').textContent='-'+money(disc); $('tSup').textContent=money(sup); $('tTax').textContent=money(tax);
   $('tTotal').textContent=money(total); $('tPaid').textContent='-'+money(paid); $('tBal').textContent=money(Math.max(bal,0));
   applyDoc();$('stamp').style.display=(total>0&&bal<=0.004&&$('docStatus').value==='invoice')?'block':'none';
-  totals={total,bal};estCheck(total);mineCalc();vehHistSoon();
+  totals={total,bal};estCheck(total);mineCalc();vehHistSoon();try{updJobSubs();}catch(e){}
 }
 
 function getData(){
   const d={docType:mode,payMethod:$('payMethod').value};FIELDS.forEach(f=>d[f]=$(f).value);
-  d.parts=[...document.querySelectorAll('#partsT tbody tr')].map(rowArr);
+  d.parts=[...document.querySelectorAll('#partsT tbody tr:not(.jobrow)')].map(rowArr);
+  d.partJobs=(()=>{let i=0;const o=[];document.querySelectorAll('#partsT tbody tr').forEach(tr=>{if(tr.classList.contains('jobrow'))o.push([(tr.querySelector('.jobname')||{}).value||'',i]);else i++;});return o;})();
   d.labour=[...document.querySelectorAll('#labT tbody tr')].map(rowArr);
   d.totalAmt=totals.total||0; d.balance=totals.bal||0; return d;
 }
@@ -2354,7 +2366,9 @@ function setData(d){
   buildPay(d.payMethod||'');
   document.querySelector('#partsT tbody').innerHTML='';
   document.querySelector('#labT tbody').innerHTML='';
-  (d.parts||[]).forEach(r=>addPart(r[0],r[1],r[2],r[3],r[4],r[5]));
+  {const pj=d.partJobs||[];let ji=0;
+   (d.parts||[]).forEach((r,i)=>{while(ji<pj.length&&pj[ji][1]<=i){addJob(pj[ji][0]);ji++;}addPart(r[0],r[1],r[2],r[3],r[4],r[5]);});
+   while(ji<pj.length){addJob(pj[ji][0]);ji++;}}
   (d.labour||[]).forEach(r=>addLab(r[0],r[1],r[2]));
   if(!d.parts?.length)addPart(); if(!d.labour?.length)addLab();
   refreshVehLists();renderCustVehicles(false);checkCustDiff();
@@ -2654,6 +2668,9 @@ async function buildPDF(opts){
     };
     ensure(16+26);head();
     rows.forEach(r=>{
+      if(r.grp){const gh=17;if(y+gh+26>BOT){doc.addPage();y=M;head();}
+        doc.setFillColor(232);doc.rect(M,y,CW,gh,'FD');doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(0);
+        doc.text((lines(r[0],CW-120,9)[0])||'',M+5,y+12);doc.text('Subtotal '+r.sub,M+CW-5,y+12,{align:'right'});y+=gh;return;}
       const cl=r.map((v,i)=>lines(v,cols[i].w-10,9));
       const h=Math.max(...cl.map(l=>l.length))*10.5+9;
       if(y+h>BOT){doc.addPage();y=M;head();}
@@ -2669,8 +2686,9 @@ async function buildPDF(opts){
   const showPn=!$('partsT').classList.contains('nopn');
   const showCond=showPn&&biz;
   const rowsOf=(sel,isPart)=>{
-    const out=[];
+    const out=[];let pend=null,jn=0;
     document.querySelectorAll(sel+' tbody tr').forEach(tr=>{
+      if(tr.classList.contains('jobrow')){jn++;let sb=0,nx=tr.nextElementSibling;while(nx&&!nx.classList.contains('jobrow')){const q1=nx.querySelector('.qty'),p1=nx.querySelector('.num');if(q1&&p1)sb+=(parseFloat(q1.value)||0)*(parseFloat(p1.value)||0);nx=nx.nextElementSibling;}pend={name:T(((tr.querySelector('.jobname')||{}).value||'').trim())||('Job '+jn),sub:T(money(sb))};return;}
       const g=q=>{const e=tr.querySelector(q);return e?e.value:'';};
       const d=g('.d'),pn=isPart?g('.pnin'):'',q=g('.qty'),p=g('.num'),cond=isPart?g('.cond'):'';
       if(!d.trim()&&!pn.trim()&&!(parseFloat(p)>0))return;
@@ -2681,6 +2699,7 @@ async function buildPDF(opts){
         if(showCond)row=[d,cond,q,pr,tot];
         if(showPn)row.unshift(pn);
       }
+      if(pend){out.push(Object.assign([pend.name],{grp:true,sub:pend.sub}));pend=null;}
       out.push(row.map(T));
     });
     return out;
@@ -2781,7 +2800,7 @@ function estCheck(total){
 }
 function mineCalc(){
   let cost=0,free=0;
-  document.querySelectorAll('#partsT tbody tr').forEach(tr=>{cost+=(parseFloat(tr.querySelector('.qty').value)||0)*(parseFloat((tr.querySelector('.cost')||{}).value)||0);});
+  document.querySelectorAll('#partsT tbody tr:not(.jobrow)').forEach(tr=>{cost+=(parseFloat(tr.querySelector('.qty').value)||0)*(parseFloat((tr.querySelector('.cost')||{}).value)||0);});
   document.querySelectorAll('#labT tbody tr').forEach(tr=>{const h=parseFloat(tr.querySelector('.qty').value)||0,r=parseFloat(tr.querySelector('.num').value)||0;if(h>0&&r===0)free+=h;});
   const paid=parseFloat($('paid').value)||0;
   $('mCost').textContent=money(cost);$('mPaid').textContent=money(paid);
@@ -2794,7 +2813,7 @@ function applyMarkup(){
   if(!(pct>=0)){toast('Enter a markup % first',true);return;}
   localStorage.setItem('markupPct',String(pct));
   let n=0;
-  document.querySelectorAll('#partsT tbody tr').forEach(tr=>{
+  document.querySelectorAll('#partsT tbody tr:not(.jobrow)').forEach(tr=>{
     const c=parseFloat((tr.querySelector('.cost')||{}).value)||0;
     if(c>0){tr.querySelector('.num').value=(Math.round(c*(1+pct/100)*100)/100).toFixed(2);n++;}
   });
@@ -2803,7 +2822,7 @@ function applyMarkup(){
 }
 function priceAtCost(){
   let n=0;
-  document.querySelectorAll('#partsT tbody tr').forEach(tr=>{
+  document.querySelectorAll('#partsT tbody tr:not(.jobrow)').forEach(tr=>{
     const c=parseFloat((tr.querySelector('.cost')||{}).value)||0;
     if(c>0){tr.querySelector('.num').value=c;n++;}
   });
@@ -3176,11 +3195,40 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 3';
+const APP_VER='11 Dec 2026, build 4';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
   location.reload();
+}
+
+/* ---------- job sections inside Parts ---------- */
+function addJob(name){
+  const tb=document.querySelector('#partsT tbody');
+  const tr=document.createElement('tr');tr.className='jobrow';
+  tr.innerHTML='<td class="jobtd" colspan="8"><div class="jobbar"><input class="jobname" placeholder="Job name (e.g. Oil change)" autocomplete="off" aria-label="Job name"><span class="jobsub">$0.00</span><button type="button" class="sec addrow noprint jobadd" title="Add a part to this job">+ Part</button><button type="button" class="del noprint" tabindex="-1" title="Remove this heading (the parts stay)" aria-label="Remove job heading">×</button></div></td>';
+  tr.querySelector('.jobname').value=name||'';
+  tr.querySelector('.jobadd').addEventListener('click',()=>{
+    const nr=addPart();let n=tr.nextElementSibling;
+    while(n&&!n.classList.contains('jobrow'))n=n.nextElementSibling;
+    tb.insertBefore(nr,n);const d=nr.querySelector('.d');if(d)d.focus();calc();autosave();
+  });
+  tr.querySelector('.del').addEventListener('click',()=>{tr.remove();calc();autosave();});
+  tb.appendChild(tr);return tr;
+}
+function addJobSection(){
+  const tb=document.querySelector('#partsT tbody');
+  if(!tb.querySelector('tr.jobrow')&&tb.querySelector('tr')){const first=addJob('Job 1');tb.insertBefore(first,tb.firstElementChild);}
+  const h=addJob('Job '+(tb.querySelectorAll('tr.jobrow').length+1));
+  addPart();calc();autosave();
+  const i=h.querySelector('.jobname');if(i){i.focus();i.select();}
+}
+function updJobSubs(){
+  document.querySelectorAll('#partsT tbody tr.jobrow').forEach(h=>{
+    let s=0,n=h.nextElementSibling;
+    while(n&&!n.classList.contains('jobrow')){const q=n.querySelector('.qty'),p=n.querySelector('.num');if(q&&p)s+=(parseFloat(q.value)||0)*(parseFloat(p.value)||0);n=n.nextElementSibling;}
+    const el=h.querySelector('.jobsub');if(el)el.textContent=money(s);
+  });
 }
 
 try{fmtSetup();}catch(e){console.error('fmtSetup',e);}
