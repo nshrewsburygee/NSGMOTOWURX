@@ -674,12 +674,16 @@
     </section>
 
     <section id="secData">
-      <h4><span class="ic">💾</span><span class="tt">Backup<small>Export or restore all your data</small></span></h4>
+      <h4><span class="ic">💾</span><span class="tt">Backup &amp; app version<small>Export, restore, or reload the latest file</small></span></h4>
       <div class="row2">
         <button class="sec full" onclick="exportBackup()">⬇ Export</button>
         <button class="sec full" onclick="document.getElementById('importFile').click()">⬆ Import</button>
       </div>
       <p class="hint">Backups include invoices, customers, vehicles and the catalog.</p>
+      <h5 class="sub">App version</h5>
+      <p class="hint" id="appVer"></p>
+      <button class="sec full" onclick="reloadLatest()">↻ Reload latest version</button>
+      <p class="hint">If a new file doesn't seem to take effect, this clears the app's cached copy and reloads. Your saved jobs and settings are kept.</p>
     </section>
   </div>
 </aside>
@@ -2423,7 +2427,9 @@ function blankDoc(kind){
 const hist=$('hist');
 function openHistory(){$('histSearch').value='';renderHistory();hist.showModal();}
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const isPaidInv=d=>(d.docStatus||'invoice')==='invoice'&&typeof d.balance==='number'&&d.balance<=0.004&&(d.totalAmt||0)>0.004;
+const jobBal=d=>{const b=parseFloat(d.balance);if(!isNaN(b))return b;const t=parseFloat(d.totalAmt);return isNaN(t)?NaN:t-(parseFloat(d.paid)||0);};
+const isPaidInv=d=>{const s=d.docStatus||'invoice';if(s==='estimate')return false;const b=jobBal(d),t=parseFloat(d.totalAmt)||0;return !isNaN(b)&&b<=0.004&&t>0.004;};
+const isOwing=d=>(d.docStatus||'invoice')==='invoice'&&jobBal(d)>0.004;
 function renderHistory(){
   const q=$('histSearch').value.toLowerCase().trim(),qc=q.replace(/[\s\-]/g,'');
   const f=$('histFilter').value,per=$('histPeriod').value;
@@ -2439,11 +2445,11 @@ function renderHistory(){
     return true;
   };
   const all=Object.values(LS.get('invoices',{})).sort((a,b)=>{const k=x=>x.invNo.replace(/^[A-Z]+-/,'');return k(a)<k(b)?1:-1;})
-    .filter(d=>!f||(f==='unpaid'?(st(d)==='invoice'&&d.balance>0.004):f==='paid'?isPaidInv(d):st(d)===f))
+    .filter(d=>!f||(f==='unpaid'?isOwing(d):f==='paid'?isPaidInv(d):st(d)===f))
     .filter(inPer)
     .filter(d=>{const h=[d.invNo,d.cName,d.cPhone,d.vYMM,d.vPlate,d.vVin].join(' ').toLowerCase();return !q||h.includes(q)||h.replace(/[\s\-]/g,'').includes(qc);});
   const inv=all.filter(d=>st(d)==='invoice');
-  const sum=inv.reduce((a,d)=>a+(d.totalAmt||0),0),owing=inv.reduce((a,d)=>a+Math.max(d.balance||0,0),0);
+  const sum=inv.reduce((a,d)=>a+(d.totalAmt||0),0),owing=inv.reduce((a,d)=>a+Math.max(jobBal(d)||0,0),0);
   $('histSum').textContent=all.length+' shown • '+inv.length+' finished totalling '+money(sum)+' • still owing '+money(owing);
   {let hc=$('histClear');if(!hc){hc=document.createElement('div');hc.id='histClear';$('histSum').before(hc);}
    const none=owing<0.005&&inv.length>0;
@@ -2452,7 +2458,7 @@ function renderHistory(){
    hc.classList.toggle('on',none||(f==='unpaid'&&!all.length));}
   const tag=d=>st(d)==='workorder'?' <span class="tag">OPEN</span>':st(d)==='estimate'?' <span class="tag" style="background:#6b46c1">EST</span>':'';
   $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${tag(d)}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}<span class="ymmS" title="${esc(d.vYMM)}">${esc(ymmShort(d.vYMM))}</span>${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
-   <td style="text-align:right">${money(d.totalAmt)}${st(d)==='invoice'?(d.balance>0.004?' <small style="color:#c33">(owing)</small>':isPaidInv(d)?' <span class="paidtag">✓ Paid in full</span>':''):''}</td>
+   <td style="text-align:right">${money(d.totalAmt)}${isOwing(d)?' <small style="color:#c33">(owing)</small>':isPaidInv(d)?' <span class="paidtag">✓ Paid in full</span>':''}</td>
    <td style="white-space:nowrap"><button class="addrow" onclick="loadInv('${d.invNo}')">Open</button> <button class="sec addrow" onclick="dupInv('${d.invNo}')" title="Copy into a new job">Copy</button>${st(d)==='invoice'&&d.balance>0.004?' <button class="addrow" style="background:#1a7f4b" onclick="markPaid(\''+d.invNo+'\')">Paid</button>':''} <button class="del" onclick="delInv('${d.invNo}')">×</button></td></tr>`).join('')
    ||'<tr><td colspan="6" style="padding:14px;color:#888">Nothing matches. Jobs, estimates and statements appear here after you tap Save, or save, print or email a PDF.</td></tr>';
 }
@@ -3166,6 +3172,12 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
+const APP_VER='11 Dec 2026, build 2';
+async function reloadLatest(){
+  try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
+  try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
+  location.reload();
+}
 
 try{fmtSetup();}catch(e){console.error('fmtSetup',e);}
 try{addrSetup();}catch(e){console.error('addrSetup',e);}
@@ -3278,6 +3290,7 @@ function openCustHistory(){
   const foot=document.createElement('div');foot.id='setFoot';
   foot.innerHTML='<span id="setStat">✓ Changes save as you type</span><button id="setSaveBtn" type="button">Save settings</button>';
   $('drawer').appendChild(foot);
+  const av=$('appVer');if(av)av.textContent='Version: '+APP_VER;
   const stat=$('setStat'),fmt=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   const note=k=>{if(/^(pref_|customers|vehicles|catalog|invCounter|logo)/.test(String(k))){stat.textContent='✓ Saved '+fmt();stat.classList.add('ok');}};
   const _set=LS.set;LS.set=function(k,v){const r=_set.apply(this,arguments);try{note(k);}catch(e){}return r;};
