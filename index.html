@@ -2705,7 +2705,7 @@ async function buildPDF(opts){
       if(tr.classList.contains('jobrow')){jn++;let sb=0,nx=tr.nextElementSibling;while(nx&&!nx.classList.contains('jobrow')){const q1=nx.querySelector('.qty'),p1=nx.querySelector('.num');if(q1&&p1)sb+=(parseFloat(q1.value)||0)*(parseFloat(p1.value)||0);nx=nx.nextElementSibling;}pend={name:T(((tr.querySelector('.jobname')||{}).value||'').trim())||('Job '+jn),sub:T(money(sb))};return;}
       const g=q=>{const e=tr.querySelector(q);return e?e.value:'';};
       const d=g('.d'),pn=isPart?g('.pnin'):'',q=g('.qty'),p=g('.num'),cond=isPart?g('.cond'):'';
-      if(!d.trim()&&!pn.trim()&&!(parseFloat(p)>0))return;
+      if(!isPart&&!(parseFloat(q)>0))return;
       const pr=p===''?'':parseFloat(p).toFixed(2);
       const tot=T(tr.querySelector('.tot').textContent);
       let row=[d,q,pr,tot];
