@@ -333,13 +333,57 @@
   .mkwrap .fmt{display:inline-block;flex:0 0 104px}
   #markupPct{width:100%!important}
   textarea.grow{resize:none;overflow:hidden;display:block;line-height:1.25;min-height:34px;font-size:14px}
+  #vYMM{font-size:inherit;line-height:1.3;min-height:35px;padding:6px}
   #hist td .ymmS{display:block;font-size:12px;line-height:1.25;max-width:240px;word-break:break-word}
+  .ownbox{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+  .ownchip{display:inline-flex;align-items:center;gap:3px;background:#e8eef3;border:1px solid #cfd8e0;border-radius:14px;padding:1px 3px 1px 10px;font-size:13px;max-width:100%;line-height:1.3}
+  .ownchip span{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #dataDlg .ownchip button,.ownchip button{width:22px;height:22px;min-height:0!important;padding:0!important;margin:0;border:0;border-radius:50%;background:#c9d3dc;color:#333;font-size:15px;line-height:1;flex:0 0 auto}
+  #dataDlg select.ownsel,select.ownsel{width:auto!important;max-width:150px;min-height:28px;padding:2px 4px;font-size:13px}
+  #dataDlg select.ownplus,select.ownplus{-webkit-appearance:none;appearance:none;width:28px!important;min-width:28px;max-width:28px!important;height:28px;min-height:28px!important;padding:0!important;border:0;border-radius:50%;background:#1aa9c9;color:#fff;font-weight:700;font-size:17px;line-height:1;text-align:center;text-align-last:center;cursor:pointer;flex:0 0 auto}
+  select.ownplus option{color:#111;background:#fff;font-size:14px;font-weight:400}
+  .secSum{display:none}
   body[data-doc=estimate] #vehGrid .fOo,body[data-doc=estimate] #vehGrid .fAu,body[data-doc=estimate] #vehGrid .fI,body[data-doc=estimate] #vehGrid .fU{display:none!important}
   body[data-doc=workorder] #vehGrid .fOo,body[data-doc=workorder] #vehGrid .fU{display:none!important}
+  @media(min-width:641px){
+    #vehGrid:not(.prop) .fP{order:1}
+    #vehGrid:not(.prop) .fV{order:2}
+    #vehGrid:not(.prop) .fO{order:3}
+    #vehGrid:not(.prop) .fE{order:4}
+    #vehGrid:not(.prop) .fY{order:5;flex:1 1 100%}
+    #vehGrid:not(.prop) .fOo{order:6}
+    #vehGrid:not(.prop) .fAu{order:7}
+    #vehGrid:not(.prop) .fI{order:8}
+    #vehGrid:not(.prop) .fU{order:9}
+    #dataDlg .vehT,#dataDlg .vehT tbody{display:block;width:100%}
+    #dataDlg .vehT thead{display:none}
+    #dataDlg .vehT tr{display:grid;grid-template-columns:96px minmax(170px,1.2fr) minmax(190px,1.4fr) 60px;grid-template-areas:"p v o x" "y y y y";gap:4px 8px;padding:9px 4px;border-bottom:1px solid #e2e6ea;align-items:start}
+    #dataDlg .vehT td{display:block;width:auto!important;padding:0!important;border:0;min-width:0}
+    #dataDlg .vehT td:nth-child(1){grid-area:p}
+    #dataDlg .vehT td:nth-child(2){grid-area:v}
+    #dataDlg .vehT td:nth-child(3){grid-area:y}
+    #dataDlg .vehT td:nth-child(4){grid-area:o}
+    #dataDlg .vehT td:nth-child(5){grid-area:x}
+    #dataDlg .vehT td[colspan]{grid-column:1/-1;grid-area:auto}
+    #dataDlg .vehT td:nth-child(3) textarea{font-size:12.5px;color:#333;background:#f8fafb;min-height:30px;padding:5px 8px}
+    #dataDlg .vehT td:nth-child(1) input{font-size:14px}
+  }
   @media(max-width:640px){.mkwrap .fmt{flex:1 1 auto}}
   @media(max-width:640px){
+    #invoice h3.secH{cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin:6px 0 0;padding:11px 4px;user-select:none;-webkit-tap-highlight-color:transparent}
+    #invoice h3.secH::after{content:'\25BE';font-size:17px;transition:transform .15s;transform:rotate(-90deg)}
+    #invoice h3.secH.secOpen::after{transform:none}
+    #invoice .secSum{display:block;font-size:13px;color:#445;padding:5px 4px 9px;border-bottom:1px solid #e3e7ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+    #invoice h3.secH.secOpen+.secSum{display:none}
+    body:not(.pdfOpen) #invoice .sec-closed{display:none!important}
     textarea.grow{font-size:13px}
+    #vYMM{font-size:14px}
     #dataDlg td textarea{width:100%;font-size:15px;min-height:46px;padding:8px 10px}
+    #dataDlg td select.ownsel{min-height:36px;font-size:14px;max-width:170px}
+    #dataDlg td select.ownplus{width:34px!important;min-width:34px;max-width:34px!important;height:34px;min-height:34px!important;font-size:19px}
+    #dataDlg td .ownchip{font-size:14px}
+    .ownchip span{max-width:62vw}
+    #dataDlg td .ownchip button{width:26px;height:26px;font-size:17px}
     #hist td .ymmS{max-width:none}
     #invoice tbody tr{grid-template-columns:.8fr 1fr 1fr 1.1fr 30px;gap:2px 5px;padding:6px 0}
     #invoice tbody td.pn{grid-column:1/3;order:1}
@@ -1693,19 +1737,19 @@ function propagateCust(oldKey,c){
 }
 function ownerCell(initial){
   let owners=(initial||[]).slice();
-  const box=document.createElement('div');
+  const box=document.createElement('div');box.className='ownbox';
   Object.defineProperty(box,'value',{get:()=>owners.join(', ')});
   const draw=()=>{
     box.textContent='';
     owners.forEach(o=>{
-      const row=document.createElement('div');row.className='ownrow';
-      const nm_=document.createElement('span');nm_.textContent=o;row.appendChild(nm_);
-      const x=document.createElement('button');x.type='button';x.className='sec';x.textContent='Remove';x.title='Remove '+o;
+      const row=document.createElement('div');row.className='ownchip';
+      const nm_=document.createElement('span');nm_.textContent=o;nm_.title=o;row.appendChild(nm_);
+      const x=document.createElement('button');x.type='button';x.className='sec';x.textContent='×';x.title='Remove '+o;x.setAttribute('aria-label','Remove '+o);
       x.onclick=()=>{owners=owners.filter(z=>z!==o);draw();box.dispatchEvent(new Event('change'));};
       row.appendChild(x);box.appendChild(row);
     });
-    const sel=document.createElement('select');sel.style.cssText='max-width:100%;padding:4px';
-    const first=document.createElement('option');first.value='';first.textContent=owners.length?'Add another owner…':'Choose owner…';sel.appendChild(first);
+    const sel=document.createElement('select');sel.className=owners.length?'ownsel ownplus':'ownsel';sel.title='Add another owner';sel.setAttribute('aria-label','Add another owner');
+    const first=document.createElement('option');first.value='';first.textContent=owners.length?'+':'Choose owner…';sel.appendChild(first);
     Object.keys(LS.get('customers',{})).sort((a,b)=>a.localeCompare(b)).filter(k=>!owners.some(o=>nm(o)===nm(k))).forEach(k=>{
       const o=document.createElement('option');o.value=k;o.textContent=k;sel.appendChild(o);});
     const nw=document.createElement('option');nw.value='__new__';nw.textContent='➕ New customer…';sel.appendChild(nw);
@@ -1741,7 +1785,7 @@ function renderData(){
   let rows=0;
   {
     const nr=document.createElement('tr');nr.className='newrow';
-    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mkT('','Year / Make / Model'),ownerCell([])];
+    const nf=isC?[mk('','New customer name'),mk('','Phone'),mk('','Email'),mk('','Billing address')]:[mk('','Plate'),mk('','VIN'),mkT('','Year / Make / Model, engine, drive, transmission'),ownerCell([])];
     const ab=document.createElement('button');ab.type='button';ab.textContent='Add';ab.title=isC?'Add customer':'Add vehicle';
     const doAdd=()=>{
       if(isC){
@@ -1791,7 +1835,7 @@ function renderData(){
     Object.entries(getVehs()).filter(([,v])=>(v.plates.join(' ')+' '+v.vin+' '+v.ymm+' '+v.owners.join(' ')).toLowerCase().includes(q))
       .sort((a,b)=>(a[1].plate||a[1].vin).localeCompare(b[1].plate||b[1].vin)).forEach(([key,v])=>{
         rows++;const tr=document.createElement('tr');
-        const f=[mk(v.plate,'Plate'),mk(v.vin,'VIN'),mkT(v.ymm),ownerCell(v.owners)];
+        const f=[mk(v.plate,'Plate'),mk(v.vin,'VIN'),mkT(v.ymm,'Year / Make / Model, engine, drive, transmission'),ownerCell(v.owners)];
         const old=v.plates.filter(p=>p!==v.plate);if(old.length)f[0].title='Previous plates: '+old.join(', ');
         const x=document.createElement('button');x.className='del';x.textContent='×';x.title='Delete vehicle';
         const upd=()=>{
@@ -2832,7 +2876,6 @@ function fmtSetup(){
   const mk=wrap('markupPct','data-s','%');
   if(mk)mk.placeholder='Markup';
 }
-/* auto-growing text boxes (long decoded vehicle lines wrap instead of being cut off) */
 (function(){
   const grow=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';};
   document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('grow'))grow(e.target);});
@@ -2858,9 +2901,54 @@ async function updateVehiclesFromVin(){
   if(btn){btn.disabled=false;btn.textContent=label;}
   toast('✓ '+ch+' updated, '+same+' already current'+(fail?', '+fail+' could not be decoded (check internet or VIN)':''),!!fail&&!ch);
 }
+/* ---------- phone: collapsible sections ---------- */
+function secSetup(){
+  const root=document.querySelector('#invoice .body');if(!root)return;
+  const isMob=()=>matchMedia('(max-width:640px)').matches;
+  const val=id=>(($(id)||{}).value||'').trim();
+  const cut=(t,n)=>{t=t.replace(/\s+/g,' ');return t.length>n?t.slice(0,n-1)+'…':t;};
+  const rowsN=sel=>[...document.querySelectorAll(sel+' tbody tr')].filter(tr=>((tr.querySelector('.d')||{}).value||'').trim()||((tr.querySelector('.pnin')||{}).value||'').trim()).length;
+  const defs=[
+    [h=>h.textContent.trim().toLowerCase()==='customer',()=>[val('cName'),val('cPhone')].filter(Boolean).join(' • ')],
+    [h=>h.dataset.k==='secV',()=>[ymmShort(val('vYMM')),val('vPlate'),val('vVin')?'VIN …'+val('vVin').slice(-6):''].filter(Boolean).join(' • ')],
+    [h=>h.dataset.k==='secS',()=>cut(val('services'),60)],
+    [h=>h.dataset.k==='secP',()=>{const n=rowsN('#partsT');return n?n+' item'+(n===1?'':'s')+' • '+$('tParts').textContent:'';}],
+    [h=>h.textContent.trim().toLowerCase()==='labour',()=>{const n=rowsN('#labT');return n?n+' line'+(n===1?'':'s')+' • '+$('tLab').textContent:'';}],
+    [h=>h.textContent.trim().toLowerCase()==='payment',()=>[($('payMethod')||{}).value,($('terms')||{}).value].filter(Boolean).join(' • ')],
+    [h=>h.textContent.trim().toLowerCase()==='warranty',()=>cut(val('warranty'),50)],
+    [h=>h.textContent.trim().toLowerCase()==='notes',()=>cut(val('notes'),50)]
+  ];
+  const groups=[];
+  root.querySelectorAll('h3').forEach(h=>{
+    const d=defs.find(x=>x[0](h));if(!d)return;
+    h.classList.add('secH');
+    const sm=document.createElement('div');sm.className='secSum noprint';h.after(sm);
+    const els=[];let n=sm.nextElementSibling;
+    while(n&&!n.matches('h3,.meta,.totals,.mine,#estWarn,#authBy')){els.push(n);n=n.nextElementSibling;}
+    els.forEach(e=>e.classList.add('secBody'));
+    const g={h,sm,els,sum:d[1],open:false};groups.push(g);
+    const apply=()=>{els.forEach(e=>e.classList.toggle('sec-closed',!g.open));h.classList.toggle('secOpen',g.open);};
+    g.apply=apply;apply();
+    const tog=()=>{if(!isMob())return;g.open=!g.open;apply();};
+    h.addEventListener('click',tog);sm.addEventListener('click',tog);
+  });
+  const refresh=()=>groups.forEach(g=>{g.sm.textContent=g.sum()||'Tap to add';});
+  refresh();
+  document.addEventListener('input',refresh);document.addEventListener('change',refresh);
+  setInterval(()=>{if(!document.hidden)refresh();},900);
+  window.secOpenAll=on=>{document.body.classList.toggle('pdfOpen',!!on);};
+}
+let _pdfOpen=0;
+function wrapOpen(name){
+  const f=window[name];if(typeof f!=='function')return;
+  window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
+    try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
+}
 
 try{fmtSetup();}catch(e){console.error('fmtSetup',e);}
 try{addrSetup();}catch(e){console.error('addrSetup',e);}
+try{secSetup();}catch(e){console.error('secSetup',e);}
+['makePDF','buildPDF','makePDFLegacy'].forEach(wrapOpen);
 (function init(){
   applyLogo(); refreshCustomers(); renderPaySettings(); buildPay(''); refreshCatalogLists(); refreshVehLists(); updateDataCount();
   const r=LS.get('pref_defRate',null);if(r!==null)$('defRate').value=r;
