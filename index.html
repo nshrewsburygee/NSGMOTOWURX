@@ -747,6 +747,9 @@
         <button class="sec full" onclick="document.getElementById('importFile').click()">⬆ Import</button>
       </div>
       <p class="hint">Backups include invoices, customers, vehicles and the catalog.</p>
+      <h5 class="sub">Older entries</h5>
+      <button class="sec full" onclick="convertOldEntries()">Convert older entries to the new format</button>
+      <p class="hint">For entries saved before the log was changed from invoicing. A backup downloads first. Entries you open are also read in the new format automatically, but this updates the saved copies, totals and numbers.</p>
       <h5 class="sub">App version</h5>
       <p class="hint" id="appVer"></p>
       <button class="sec full" onclick="reloadLatest()">↻ Reload latest version</button>
@@ -1929,7 +1932,7 @@ function convertDoc(to){
   const m=old.match(/^[A-Z]+-(\d{4})-(\d+)$/);
   const yr=m?m[1]:String(new Date().getFullYear());
   let n=m?parseInt(m[2]):(parseInt($('invNo').dataset.n)||0);
-  const pre={invoice:'LOG-',estimate:'PLAN-'}[to]||'JOB-';
+  const pre={invoice:'LOG-',estimate:'PLAN-'}[to]||'PML-';
   while(all[pre+yr+'-'+n])n++;
   if(cur==='estimate'&&!(parseFloat($('estimate').value)>0)){calc();$('estimate').value=(totals.total||0).toFixed(2);}
   $('docStatus').value=to;
@@ -2493,9 +2496,9 @@ document.addEventListener('input',e=>{if(e.target.closest('#invoice')){calc();au
 /* ---------- invoice numbers (collision-safe across devices) ---------- */
 function nextFreeNo(start){
   const inv=LS.get('invoices',{}),yr=new Date().getFullYear();let n=start;
-  while(inv['INV-'+yr+'-'+n]||inv['WO-'+yr+'-'+n]||inv['EST-'+yr+'-'+n]||inv['LOG-'+yr+'-'+n]||inv['JOB-'+yr+'-'+n]||inv['PLAN-'+yr+'-'+n])n++;return n;
+  while(inv['INV-'+yr+'-'+n]||inv['WO-'+yr+'-'+n]||inv['EST-'+yr+'-'+n]||inv['LOG-'+yr+'-'+n]||inv['JOB-'+yr+'-'+n]||inv['PML-'+yr+'-'+n]||inv['PLAN-'+yr+'-'+n])n++;return n;
 }
-function setNo(n){$('invNo').value=({invoice:'LOG-',estimate:'PLAN-'}[$('docStatus').value]||'JOB-')+new Date().getFullYear()+'-'+n;$('invNo').dataset.n=n;}
+function setNo(n){$('invNo').value=({invoice:'LOG-',estimate:'PLAN-'}[$('docStatus').value]||'PML-')+new Date().getFullYear()+'-'+n;$('invNo').dataset.n=n;}
 function freshNumber(){setNo(nextFreeNo(LS.get('invCounter',1000)+1));}
 function ensureUniqueNo(){
   if(loadedExisting)return;
@@ -2580,7 +2583,7 @@ function renderHistory(){
    if(none){hc.textContent='✓ Nothing owing: '+(inv.length===1?'this finished job is':'all '+inv.length+' finished jobs shown are')+' paid in full'+(q?' (no balance for this search)':'');}
    else if(f==='unpaid'&&!all.length){hc.textContent='✓ Nobody owes you anything. Every finished job is paid in full.';}
    hc.classList.toggle('on',none||(f==='unpaid'&&!all.length));}
-  const tag=d=>st(d)==='workorder'?' <span class="tag">OPEN</span>':st(d)==='estimate'?' <span class="tag" style="background:#6b46c1">EST</span>':'';
+  const tag=d=>st(d)==='workorder'?' <span class="tag">IN PROGRESS</span>':st(d)==='estimate'?' <span class="tag" style="background:#6b46c1">PLANNED</span>':'';
   $('histBody').innerHTML=all.map(d=>`<tr><td>${d.invNo}${tag(d)}</td><td>${d.invDate||''}</td><td>${esc(d.cName)}</td><td>${d.docType==='property'?'🏠 ':''}<span class="ymmS" title="${esc(d.vYMM)}">${esc(ymmShort(d.vYMM))}</span>${d.docType!=='property'&&d.vPlate?' <small>('+esc(d.vPlate)+')</small>':''}</td>
    <td style="text-align:right">${money(d.totalAmt)}${isOwing(d)?' <small style="color:#c33">(owed to me)</small>':isPaidInv(d)?' <span class="paidtag">✓ Paid back</span>':''}</td>
    <td style="white-space:nowrap"><button class="addrow" onclick="loadInv('${d.invNo}')">Open</button> <button class="sec addrow" onclick="dupInv('${d.invNo}')" title="Copy into a new job">Copy</button>${st(d)==='invoice'&&d.balance>0.004?' <button class="addrow" style="background:#1a7f4b" onclick="markPaid(\''+d.invNo+'\')">Paid</button>':''} <button class="del" onclick="delInv('${d.invNo}')">×</button></td></tr>`).join('')
@@ -3306,7 +3309,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 17';
+const APP_VER='11 Dec 2026, build 19';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
@@ -3525,6 +3528,52 @@ function ownerStatementByName(name){
   toast('✓ Parts statement for '+name+' saved');
 }
 function ownerStatement(i){const o=sumRows[i];if(o)ownerStatementByName(o.q||o.label);}
+
+/* ---------- convert older (invoice-style) entries to the maintenance-log format ---------- */
+async function convertOldEntries(){
+  const all=LS.get('invoices',{});
+  const old=Object.entries(all).filter(([k,d])=>!d.logv);
+  if(!old.length){toast('Everything is already in the new format');return;}
+  if(!confirm('Convert '+old.length+' older entr'+(old.length===1?'y':'ies')+' to the maintenance-log format?\n\nA backup file downloads first. Prices become what the parts cost you (your "My cost" when it was filled in), labour dollars, tax, discounts and surcharges are dropped, hours are kept, and numbers change from INV-/EST-/WO- to LOG-/PLAN-/PML-.\n\nSave anything you are working on first.'))return;
+  try{await exportBackup();}catch(e){if(!confirm('The backup could not be made. Convert anyway?'))return;}
+  const out={},flagged=[];
+  Object.entries(all).forEach(([k,d])=>{if(d.logv)out[k]=d;});
+  old.forEach(([k,d])=>{
+    const c=JSON.parse(JSON.stringify(d));let miss=false,sum=0;
+    c.parts=(c.parts||[]).map(r=>{
+      const cost=parseFloat(r[5])||0,price=parseFloat(r[2])||0,use=cost>0?cost:price,q=parseFloat(r[1])||0;
+      if(String(r[0]||'').trim()||use>0){sum+=q*use;if(!(cost>0)&&price>0)miss=true;}
+      return [r[0],r[1],String(use||''),r[3]||'',r[4]||'',String(use||''),r[6]||''];
+    });
+    c.labour=(c.labour||[]).map(r=>[r[0],r[1],'0','','','']);
+    c.logv=1;c.ptaxOn=false;c.ptaxRate='13';c.ccPct='0';c.taxRate='0';c.discVal='0';
+    c.terms='';c.payMethod='';c.estimate='';delete c.warranty;
+    const other=parseFloat(c.supplies)||0,paid=parseFloat(c.paid)||0;
+    c.totalAmt=sum+other;c.balance=c.totalAmt-paid;
+    let nk=k;const m=String(k).match(/^(INV|EST|WO)-(\d{4})-(\d+)$/);
+    if(m){const cand=({INV:'LOG',EST:'PLAN',WO:'PML'}[m[1]])+'-'+m[2]+'-'+m[3];if(!all[cand]&&!out[cand])nk=cand;}
+    c.invNo=nk;out[nk]=c;
+    if(miss)flagged.push(nk);
+  });
+  LS.set('invoices',out);
+  loadedExisting=false;
+  try{blankDoc('estimate');}catch(e){}
+  try{if(hist.open)renderHistory();}catch(e){}
+  alert('Converted '+old.length+' entr'+(old.length===1?'y':'ies')+'.'+(flagged.length?'\n\n'+flagged.length+' of them had parts with no "My cost" recorded, so the price you had entered was used as the cost. Check these and fix any that were marked up:\n'+flagged.slice(0,15).join(', ')+(flagged.length>15?' …':''):'\n\nEvery part had a recorded cost, so costs are exact.'));
+}
+
+function migrateJobPrefix(){
+  const all=LS.get('invoices',{});let n=0;
+  Object.keys(all).forEach(k=>{
+    const m=String(k).match(/^JOB-(\d{4})-(\d+)$/);if(!m)return;
+    const nk='PML-'+m[1]+'-'+m[2];if(all[nk])return;
+    const d=all[k];delete all[k];d.invNo=nk;all[nk]=d;n++;
+  });
+  if(n)LS.set('invoices',all);
+  const dr=LS.get('draft',null);
+  if(dr&&dr.data&&/^JOB-\d{4}-\d+$/.test(dr.data.invNo||'')){dr.data.invNo=dr.data.invNo.replace(/^JOB-/,'PML-');LS.raw('draft',dr);}
+  return n;
+}
 function updJobSubs(){
   JOBSEL.forEach(s=>document.querySelectorAll(s+' tbody tr.jobrow').forEach(h=>{
     let t=0,n=h.nextElementSibling;
@@ -3762,6 +3811,7 @@ function openCustHistory(){
     $(k).addEventListener('input',()=>LS.set('pref_'+k,$(k).value));});
   applyUse();
   applyMode(LS.get('pref_docType','vehicle'),false);
+  try{migrateJobPrefix();}catch(e){}
   const dr=LS.get('draft',null);
   let kept=false;
   if(dr&&dr.data&&draftHasContent(dr.data)){loadedExisting=dr.existing;setData(dr.data);commit();kept=true;}
