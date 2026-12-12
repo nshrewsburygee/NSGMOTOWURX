@@ -674,7 +674,8 @@
       <input id="logName" placeholder="Personal Maintenance Log" autocomplete="off">
       <label>Note printed at the bottom</label>
       <textarea id="logNote" rows="3" placeholder="I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts."></textarea>
-      <p class="hint">This is a personal record of help given and parts bought. Nothing here is billed, taxed or invoiced. The note prints at the bottom of every record and parts statement. Leave it empty to use the default shown above.</p>
+      <button type="button" class="sec full" onclick="resetPrintText()">Reset both to the default wording</button>
+      <p class="hint">Change the name and note however you like. The note prints at the bottom of every record and parts statement. Leave a box empty to print nothing there.</p>
       <div class="no-log">
         <input id="propName"><input id="defRate" type="number" value="0"><div id="payList"></div><input id="payNew"><input id="ccDef" type="number" value="2"><input id="hstNo">
       </div>
@@ -1135,7 +1136,7 @@ const Sync={
     if(g('pref_ccDef')!==null)$('ccDef').value=g('pref_ccDef');
     if(g('pref_logName')!==null)$('logName').value=g('pref_logName');
     if(g('pref_logNote')!==null)$('logNote').value=g('pref_logNote');
-    applyLogo();refreshCustomers();refreshCatalogLists();refreshVehLists();updateDataCount();updateCatCount();
+    fillPrintDefaults();applyLogo();refreshCustomers();refreshCatalogLists();refreshVehLists();updateDataCount();updateCatCount();
     renderCustVehicles(false);setBrand();calc();
     if(hist.open)renderHistory();
     if(!loadedExisting)freshNumber();
@@ -2320,15 +2321,28 @@ const MODES={
     ph1:'e.g. 123 Main St, Barrie ON',ph2:'',ph3:'Residential / Condo / Commercial',ph4:'',secS:'Work Done',phS:'What did you do?',
     secP:'Materials',addP:'+ Add material',row:'Material / item',lblParts:'Materials',tag:'PROPERTY MAINTENANCE • REPAIRS • UPKEEP',pn:false}
 };
+const DEF_LOGNAME='Personal Maintenance Log';
+const DEF_LOGNOTE='I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts.';
+function fillPrintDefaults(){
+  const dn=$('logName'),dt=$('logNote');
+  if(LS.get('pref_logName',null)===null&&!dn.value.trim())dn.value=DEF_LOGNAME;
+  if(LS.get('pref_logNote',null)===null&&!dt.value.trim())dt.value=DEF_LOGNOTE;
+  setBrand();
+}
+function resetPrintText(){
+  $('logName').value=DEF_LOGNAME;$('logNote').value=DEF_LOGNOTE;
+  ['logName','logNote'].forEach(id=>$(id).dispatchEvent(new Event('input',{bubbles:true})));
+  setBrand();toast('✓ Back to the default wording');
+}
 function setBrand(){
-  const name=($('logName').value||'').trim()||'Personal Maintenance Log';
-  const w=name.split(/\s+/),first=w.shift();
+  const name=($('logName').value||'').trim();
+  const w=name.split(/\s+/),first=w.shift()||'';
   const h=$('bizName');h.textContent='';
   h.append(first+(w.length?' ':''));
   if(w.length){const s=document.createElement('span');s.textContent=w.join(' ');h.appendChild(s);}
   $('authBy').textContent='Authorized by '+name;
   $('thanks').textContent='Thank you for choosing '+name+'!';
-  document.title=name;
+  document.title=name||'Maintenance log';
 }
 function applyMode(m,persist){
   mode=MODES[m]?m:'vehicle';const M=MODES[mode];
@@ -2913,8 +2927,8 @@ async function buildPDF(opts){
   }
 
   ensure(60);y+=14;
-  const noteTxt=(val('logNote').trim()||'I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts.');
-  const nl=lines(noteTxt,CW-20,8,'italic');doc.setFont('helvetica','italic');doc.setFontSize(8);doc.setTextColor(90);doc.text(nl,W/2,y+8,{align:'center'});doc.setTextColor(0);
+  const noteTxt=val('logNote').trim();
+  if(noteTxt){const nl=lines(noteTxt,CW-20,8,'italic');doc.setFont('helvetica','italic');doc.setFontSize(8);doc.setTextColor(90);doc.text(nl,W/2,y+8,{align:'center'});doc.setTextColor(0);}
 
   try{
     const rc=await RDB.byRid(curRid);
@@ -3350,7 +3364,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 30';
+const APP_VER='11 Dec 2026, build 32';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
@@ -3516,7 +3530,7 @@ function ownerStatementByName(name){
   const head=()=>{doc.setFillColor(246);doc.rect(M,y,CW,16,'FD');doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(0);
     cols.forEach((c,i)=>{if(i)doc.line(xs[i],y,xs[i],y+16);doc.text(T(c.h).toUpperCase(),c.a==='r'?xs[i]+c.w-5:xs[i]+5,y+11,{align:c.a==='r'?'right':'left'});});y+=16;};
   const ensure=h=>{if(y+h>BOT){doc.addPage();y=M;head();}};
-  const bizName=(($('logName').value||'').trim()||'Personal Maintenance Log');
+  const bizName=($('logName').value||'').trim();
   doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(T(bizName).toUpperCase(),M,y+18);
   doc.setFontSize(15);doc.text('PARTS PURCHASED',W-M,y+18,{align:'right'});
   y+=36;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(40);
@@ -3564,8 +3578,8 @@ function ownerStatementByName(name){
   y+=totH+14;
   if(anyTax){ensure(24);doc.setFont('helvetica','italic');doc.setFontSize(7.5);doc.setTextColor(90);doc.text('Costs include the tax paid when the parts were bought.',W-M,y,{align:'right'});doc.setTextColor(0);y+=10;}
   y+=8;ensure(40);
-  const note=($('logNote').value||'').trim()||'I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts.';
-  const nl=lines(note,CW-20,8,'italic');doc.setFont('helvetica','italic');doc.setFontSize(8);doc.setTextColor(90);doc.text(nl,W/2,y,{align:'center'});
+  const note=($('logNote').value||'').trim();
+  if(note){const nl=lines(note,CW-20,8,'italic');doc.setFont('helvetica','italic');doc.setFontSize(8);doc.setTextColor(90);doc.text(nl,W/2,y,{align:'center'});}
   const n=doc.getNumberOfPages();
   if(n>1)for(let p=1;p<=n;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(120);doc.text('Page '+p+' of '+n,W/2,H-20,{align:'center'});}
   dl(URL.createObjectURL(doc.output('blob')),'Parts_'+name.replace(/[^\w]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.pdf');
@@ -3880,6 +3894,7 @@ function openCustHistory(){
   const pn=LS.get('pref_propName',null);if(pn!==null)$('propName').value=pn;
   ['shopInfo','taxRate','hstNo','geoKey','ccDef','logName','logNote'].forEach(k=>{const v=LS.get('pref_'+k,null);if(v!==null)$(k).value=v;
     $(k).addEventListener('input',()=>LS.set('pref_'+k,$(k).value));});
+  fillPrintDefaults();
   applyUse();
   applyMode(LS.get('pref_docType','vehicle'),false);
   try{migrateJobPrefix();}catch(e){}
