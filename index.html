@@ -2742,26 +2742,35 @@ async function buildPDF(opts){
 
   ensure(90);bar('Owner');
   const grid=(items,cols)=>{
-    const cw=CW/cols;
-    for(let i=0;i<items.length;i+=cols){
-      const row=items.slice(i,i+cols);
-      const ls=row.map(it=>lines(it[1],cw-12,9.5));
+    const cw=CW/cols,rows=[];let cur=[],used=0;
+    const flush=()=>{if(cur.length){cur[cur.length-1].span+=cols-used;rows.push(cur);}cur=[];used=0;};
+    items.forEach(it=>{
+      if(it[2]==='full'){flush();rows.push([{it,span:cols}]);return;}
+      cur.push({it,span:1});used++;if(used>=cols)flush();
+    });
+    flush();
+    rows.forEach(row=>{
+      const ls=row.map(c=>lines(c.it[1],cw*c.span-12,9.5));
       const h=Math.max(...ls.map(l=>l.length))*11+17;
       ensure(h);
-      for(let j=0;j<cols;j++){
-        const x=M+j*cw;doc.rect(x,y,cw,h);
-        if(row[j]){label(row[j][0],x+6,y+9);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(0);doc.text(ls[j],x+6,y+21);}
-      }
+      let x=M;
+      row.forEach((c,j)=>{
+        const w=cw*c.span;doc.rect(x,y,w,h);
+        label(c.it[0],x+6,y+9);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(0);doc.text(ls[j],x+6,y+21);
+        x+=w;
+      });
       y+=h;
-    }
+    });
   };
   grid([['Name',val('cName')],['Phone',val('cPhone')],['Email',val('cEmail')],['Address',val('cAddr')]],2);
 
   const vit=[...document.querySelectorAll('#vehGrid > div')].filter(d=>d.offsetHeight>0&&d.querySelector('input,textarea')).map(d=>{
     const inp=d.querySelector('input,textarea');let v=inp.value;
     if(inp.id==='estimate'&&v!=='')v='$'+(parseFloat(v)||0).toFixed(2);
-    return [d.querySelector('label').textContent,v];
+    return [d.querySelector('label').textContent,v,inp.id==='vYMM'?'full':''];
   });
+  {const k=vit.findIndex(x=>x[2]==='full');
+   if(k>=0){const f=vit.splice(k,1)[0];if($('vehGrid').classList.contains('prop'))vit.unshift(f);else{const n=vit.findIndex(x=>/^(estimate|date)/i.test(x[0]));vit.splice(n<0?vit.length:n,0,f);}}}
   y+=10;ensure(80);bar(($('invoice').querySelector('[data-k=secV]')||{}).textContent||'Vehicle');
   grid(vit,3);
 
@@ -3318,7 +3327,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 21';
+const APP_VER='11 Dec 2026, build 22';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
