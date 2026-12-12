@@ -771,7 +771,7 @@
       <img id="logoImg" alt="logo">
       <div>
         <h1 id="bizName">NSG <span>Moto Wurx</span></h1>
-        <input id="shopInfo" placeholder="Your name • phone (optional)">
+        <input id="shopInfo" type="hidden">
         <div id="tagline" style="font-size:11px;color:#8b93a0;padding:2px 4px;letter-spacing:1px"></div>
       </div>
     </div>
@@ -2720,7 +2720,7 @@ async function buildPDF(opts){
   doc.setTextColor(0);doc.setFont('helvetica','bold');doc.setFontSize(18);
   doc.text(txt('bizName').toUpperCase(),hx,y+20);
   let ly=y+33;
-  const info=lines(val('shopInfo'),W-M-200-hx-10,8.5);
+  const info=[];
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(40);
   info.slice(0,3).forEach(l=>{doc.text(l,hx,ly);ly+=10.5;});
   const hst=val('hstNo').trim();
@@ -3327,7 +3327,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 24';
+const APP_VER='11 Dec 2026, build 25';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
