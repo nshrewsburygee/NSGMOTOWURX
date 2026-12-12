@@ -601,7 +601,7 @@
   .ptaxbar small{flex:1 1 100%;font-size:12px;color:var(--muted)}
   #docBadge{display:none!important}
   .stepper{display:flex;gap:4px;list-style:none;margin:0;padding:0;align-items:center}
-  .stepper li{font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:5px 10px;border-radius:20px;background:transparent;color:#8b93a0;border:1px solid var(--border-strong);white-space:nowrap}
+  .stepper li{cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;padding:5px 10px;border-radius:20px;background:transparent;color:#8b93a0;border:1px solid var(--border-strong);white-space:nowrap}
   .stepper li:not(:last-child)::after{content:'';}
   .stepper li.past{color:#1a7f4b;border-color:#bfe3cf;background:#f0faf4}
   .stepper li.cur{color:#fff;border-color:transparent}
@@ -644,12 +644,12 @@
 </div>
 <div class="bar tb noprint">
   <div class="row1">
-    <span class="docbadge" id="docBadge" hidden></span><ol class="stepper" id="stepper" aria-label="Entry stage"><li data-s="estimate">To do</li><li data-s="workorder">In progress</li><li data-s="invoice">Done</li></ol><span class="saved" id="savedMsg">Draft autosaves</span>
+    <span class="docbadge" id="docBadge" hidden></span><ol class="stepper" id="stepper" aria-label="Entry stage. Click a stage to change it"><li data-s="estimate" tabindex="0" role="button" title="Work you have not started yet">To do</li><li data-s="workorder" tabindex="0" role="button" title="Work you are doing now">In progress</li><li data-s="invoice" tabindex="0" role="button" title="Work that is finished">Done</li></ol><span class="saved" id="savedMsg">Draft autosaves</span>
     <button id="syncBadge" data-k="off" title="Cloud sync" onclick="toggleDrawer(true)">☁ Sync off</button>
     <button class="sec icon" id="gearBtn" title="Settings" aria-label="Settings" onclick="toggleDrawer(true)">⚙</button>
   </div>
   <div class="actions">
-    <div class="grp nav"><button class="sec" onclick="openHistory()" title="Browse and search all saved entries">📒 All entries</button><button class="sec" onclick="newInvoice()" title="Blank entry for work you are doing now or already did. It starts as In progress.">+ New entry</button><button class="sec" onclick="newInvoice('estimate')" title="Blank entry for work you have not started yet. It starts as To do, and Start work moves it to In progress.">+ New to-do</button></div>
+    <div class="grp nav"><button class="sec" onclick="openHistory()" title="Browse and search all saved entries">📒 All entries</button><button class="sec" onclick="newInvoice()" title="Start a blank entry. Set its stage (To do, In progress or Done) with the tracker at the top.">+ New entry</button></div>
     <div class="grp main"><button class="savebtn" onclick="saveRecord()" title="Save this entry (Ctrl+S)">Save</button><button class="good est-only" onclick="convertDoc('workorder')" title="To do becomes In progress">Start work</button><button class="good wo-only" onclick="convertDoc('invoice')" title="In progress entry becomes Done">Mark done</button><button class="sec inv-only" onclick="convertDoc('workorder')" title="Move this Done entry back to In progress">Reopen</button><details class="more"><summary>More ▾</summary><div class="morepanel"><button class="sec" onclick="this.closest('details').open=false;duplicateDoc()" title="Copy this entry into a new To do entry">Copy as a to-do</button><button class="sec" onclick="this.closest('details').open=false;clearForm()" title="Empty every field on this entry">Clear form</button></div></details></div>
     <div class="grp out"><button class="sec" onclick="savePDF()" title="Save this entry as a PDF">PDF</button><button class="sec" onclick="emailPDF()" title="Email this entry as a PDF">Email</button><button class="sec printbtn" onclick="printPDF()">Print</button></div>
   </div>
@@ -1955,7 +1955,7 @@ document.addEventListener('input',()=>$('savedMsg').classList.remove('ok'));
 function convertDoc(to){
   const cur=$('docStatus').value;if(cur===to)return;
   const toInv=to==='invoice',biz=document.body.dataset.use==='business';
-  const ask=toInv?(biz?'Mark this entry done? It will be renumbered as a finished record.':'Mark this entry done? It will be renumbered as a finished record.'):cur==='estimate'?'Start work on this to-do? It will be renumbered.':'Reopen this entry? It will be renumbered.';
+  const ask=toInv?(biz?'Mark this entry done? It will be renumbered as a finished record.':'Mark this entry done? It will be renumbered as a finished record.'):to==='estimate'?'Move this entry back to To do? It will be renumbered.':cur==='estimate'?'Start work on this to-do? It will be renumbered.':'Reopen this entry? It will be renumbered.';
   if(!confirm(ask))return;
   if(toInv&&!ready())return;
   const old=$('invNo').value,all=LS.get('invoices',{});
@@ -1972,7 +1972,7 @@ function convertDoc(to){
   if(toInv){$('invDate').value=todayStr;if(!$('vOut').value)$('vOut').value=todayStr;}
   if(all[old]){delete all[old];LS.set('invoices',all);}else loadedExisting=false;
   calc();commit();
-  const msg=(toInv?'Marked done: ':cur==='estimate'?'Started work: ':'Reopened: ')+$('invNo').value;
+  const msg=(toInv?'Marked done: ':to==='estimate'?'Moved to To do: ':cur==='estimate'?'Started work: ':'Reopened: ')+$('invNo').value;
   $('savedMsg').textContent=msg;
   toast('✓ '+msg);
 }
@@ -3349,7 +3349,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 28';
+const APP_VER='11 Dec 2026, build 29';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
@@ -3411,6 +3411,8 @@ function updJobVis(){
   });
 }
 document.addEventListener('focusout',()=>setTimeout(updJobVis,200));
+document.addEventListener('click',e=>{const li=e.target.closest&&e.target.closest('#stepper li');if(li)convertDoc(li.dataset.s);});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('#stepper li')){e.preventDefault();convertDoc(e.target.dataset.s);}});
 document.addEventListener('click',e=>{document.querySelectorAll('details.more[open]').forEach(d=>{if(!d.contains(e.target))d.open=false;});});
 function refreshStoreList(){
   const set=new Set();
