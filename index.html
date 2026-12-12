@@ -817,6 +817,11 @@
     <table id="partsT"><thead><tr><th class="pn">Part #</th><th>Description</th><th class="cn">Condition</th><th class="st">Bought at</th><th class="r cq">Qty</th><th class="int cc noprint">My cost</th><th class="r cp">Cost each</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
     <button class="sec addrow noprint" data-k="addP" onclick="addPart()">+ Add part</button> <button class="sec addrow noprint" onclick="addStoreGroup()" title="Group parts bought at the same store, so you only type the store once">+ Add store group</button> <button class="sec addrow noprint" onclick="addJobSection()" title="Split one visit into separate jobs, e.g. oil change and brakes">+ Add job section</button> <button class="sec addrow noprint no-log" onclick="priceAtCost()">Charge parts at my cost</button> <span class="mkwrap noprint no-log"><input id="markupPct" type="number" step="0.1" min="0" placeholder="Markup %" inputmode="decimal" autocomplete="off"><button class="sec addrow noprint" onclick="applyMarkup()">Apply markup</button></span>
 
+    <div id="ptaxRow" class="noprint">
+      <label class="chk"><input type="checkbox" id="ptaxOn"> My prices above are before tax. Add <input id="ptaxRate" type="number" step="0.01" min="0" value="13" style="width:64px;display:inline-block"> % tax I paid to each part's cost</label>
+      <p class="hint">The tax is folded into what each part cost you. It never shows as a separate tax line or a charge. Leave it off if your prices already include tax.</p>
+    </div>
+
     <h3>Time spent</h3>
     <table id="labT"><thead><tr><th>Task</th><th class="r cq">Hours</th><th class="r cp">Rate</th><th class="r ct">Total</th><th class="noprint"></th></tr></thead><tbody></tbody></table>
     <button class="sec addrow noprint" onclick="addLab()">+ Add time</button> <button class="sec addrow noprint no-log" onclick="labFree()">Labour: no charge</button>
@@ -956,7 +961,7 @@ const catDlg=$('catDlg'), dataDlg=$('dataDlg');
 const nm=s=>(s||'').trim().toLowerCase();
 
 /* ================= Cloud sync (Firebase, passwordless email link) ================= */
-const PREF_KEYS=['invCounter','pref_defRate','pref_propName','pref_shopInfo','pref_taxRate','pref_payEnabled','pref_payCustom','pref_hstNo','pref_geoKey','pref_ccDef','pref_logName','pref_logNote'];
+const PREF_KEYS=['invCounter','pref_defRate','pref_propName','pref_shopInfo','pref_taxRate','pref_payEnabled','pref_payCustom','pref_hstNo','pref_geoKey','pref_ccDef','pref_logName','pref_logNote','pref_ptaxOn','pref_ptaxRate'];
 const COLS=['invoices','customers','vehicles','catalog','meta'];
 const enc=s=>encodeURIComponent(s);
 const Gate={
@@ -2132,7 +2137,7 @@ function updateCatCount(){
   const c=getCat();
   $('catCount').textContent=Object.keys(c.parts).length+' '+MODES[mode].lblParts.toLowerCase()+' • '+Object.keys(c.labour).length+' labour items saved';
 }
-const rowArr=tr=>[tr.querySelector('.d').value,tr.querySelector('.qty').value,tr.querySelector('.num').value,(tr.querySelector('.pnin')||{}).value||'',(tr.querySelector('.cond')||{}).value||'',(tr.querySelector('.cost')?tr.querySelector('.num').value:''),(tr.querySelector('.store')||{}).value||''];
+const rowArr=tr=>[tr.querySelector('.d').value,tr.querySelector('.qty').value,tr.querySelector('.num').value,(tr.querySelector('.pnin')||{}).value||'',(tr.querySelector('.cond')||{}).value||'',(tr.querySelector('.cost')?((v=>v===''?'':String(Math.round(parseFloat(v)*ptaxF()*100)/100))(tr.querySelector('.num').value)):''),(tr.querySelector('.store')||{}).value||''];
 function captureCatalog(){
   const c=getCat();
   [['#partsT','parts'],['#labT','labour']].forEach(([sel,k])=>{
@@ -2317,6 +2322,8 @@ function applyMode(m,persist){
 }
 $('propName').addEventListener('input',()=>{LS.set('pref_propName',$('propName').value);setBrand();});
 $('logName').addEventListener('input',setBrand);
+$('ptaxOn').addEventListener('change',()=>LS.set('pref_ptaxOn',$('ptaxOn').checked));
+$('ptaxRate').addEventListener('change',()=>LS.set('pref_ptaxRate',parseFloat($('ptaxRate').value)||0));
 
 /* ---------- drawer ---------- */
 function toggleDrawer(open){
@@ -2416,10 +2423,11 @@ $('defRate').addEventListener('input',()=>{
   lastRate=nr;LS.set('pref_defRate',$('defRate').value);calc();autosave();
 });
 
+function ptaxF(){const on=$('ptaxOn')&&$('ptaxOn').checked;return on?1+((parseFloat($('ptaxRate').value)||0)/100):1;}
 function sumTable(sel){
   let s=0;
   document.querySelectorAll(sel+' tbody tr:not(.jobrow):not(.storerow)').forEach(tr=>{
-    const t=(parseFloat(tr.querySelector('.qty').value)||0)*(parseFloat(tr.querySelector('.num').value)||0);
+    const t=(parseFloat(tr.querySelector('.qty').value)||0)*(parseFloat(tr.querySelector('.num').value)||0)*(sel==='#partsT'?ptaxF():1);
     tr.querySelector('.tot').textContent=money(t); s+=t;
   });
   return s;
@@ -2445,7 +2453,7 @@ function calc(){
 }
 
 function getData(){
-  const d={docType:mode,logv:1,rid:curRid,payMethod:$('payMethod').value,ccPct:$('ccPct').value};FIELDS.forEach(f=>d[f]=$(f).value);
+  const d={docType:mode,logv:1,rid:curRid,ptaxOn:$('ptaxOn').checked,ptaxRate:$('ptaxRate').value,payMethod:$('payMethod').value,ccPct:$('ccPct').value};FIELDS.forEach(f=>d[f]=$(f).value);
   d.parts=[...document.querySelectorAll('#partsT tbody tr:not(.jobrow):not(.storerow)')].map(rowArr);
   d.labour=[...document.querySelectorAll('#labT tbody tr:not(.jobrow):not(.storerow)')].map(rowArr);
   d.partJobs=jobMarks('#partsT');d.labJobs=jobMarks('#labT');d.partStores=storeMarks();
@@ -2457,6 +2465,8 @@ function setData(d){
   $('docStatus').value=d.docStatus||'invoice';$('cName').dataset.prev=$('cName').value;
   ['vYMM','vVin','vPlate'].forEach(f=>delete $(f).dataset.auto);vinMsg('');
   curRid=d.rid||'';renderReceipts();
+  $('ptaxOn').checked=d.ptaxOn!==undefined?!!d.ptaxOn:(d.invNo?false:!!LS.get('pref_ptaxOn',false));
+  $('ptaxRate').value=d.ptaxRate!==undefined?d.ptaxRate:String(LS.get('pref_ptaxRate',13));
   buildPay(d.payMethod||'');
   $('ccPct').value=d.ccPct!==undefined?d.ccPct:(d.invNo?'0':String(LS.get('pref_ccDef',2)));
   document.querySelector('#partsT tbody').innerHTML='';
@@ -2787,12 +2797,12 @@ async function buildPDF(opts){
   const rowsOf=(sel,isPart)=>{
     const out=[];let pend=null,jn=0;
     document.querySelectorAll(sel+' tbody tr').forEach(tr=>{
-      if(tr.classList.contains('jobrow')){jn++;let sb=0,nx=tr.nextElementSibling;while(nx&&!nx.classList.contains('jobrow')){const q1=nx.querySelector('.qty'),p1=nx.querySelector('.num');if(q1&&p1)sb+=isPart?(parseFloat(q1.value)||0)*(parseFloat(p1.value)||0):(parseFloat(q1.value)||0);nx=nx.nextElementSibling;}pend={name:T(((tr.querySelector('.jobname')||{}).value||'').trim())||('Job '+jn),sub:T(isPart?money(sb):((Math.round(sb*100)/100)+' h'))};return;}
+      if(tr.classList.contains('jobrow')){jn++;let sb=0,nx=tr.nextElementSibling;while(nx&&!nx.classList.contains('jobrow')){const q1=nx.querySelector('.qty'),p1=nx.querySelector('.num');if(q1&&p1)sb+=isPart?(parseFloat(q1.value)||0)*(parseFloat(p1.value)||0)*ptaxF():(parseFloat(q1.value)||0);nx=nx.nextElementSibling;}pend={name:T(((tr.querySelector('.jobname')||{}).value||'').trim())||('Job '+jn),sub:T(isPart?money(sb):((Math.round(sb*100)/100)+' h'))};return;}
       const g=q=>{const e=tr.querySelector(q);return e?e.value:'';};
       const d=g('.d'),pn=isPart?g('.pnin'):'',q=g('.qty'),p=g('.num'),cond=isPart?g('.cond'):'';
       if(!d.trim()&&!pn.trim()&&!(parseFloat(p)>0))return;
       if(!isPart&&!(parseFloat(q)>0))return;
-      const pr=p===''?'':parseFloat(p).toFixed(2);
+      const pr=p===''?'':(parseFloat(p)*(isPart?ptaxF():1)).toFixed(2);
       const tot=T(tr.querySelector('.tot').textContent);
       let row=isPart?[d,g('.store'),q,pr,tot]:[d,q];
       if(isPart){
@@ -2812,6 +2822,7 @@ async function buildPDF(opts){
   let pr=rowsOf('#partsT',true);if(!pr.length)pr=[pc.map(()=>'')];
   y+=10;ensure(80);bar(($('invoice').querySelector('[data-k=secP]')||{}).textContent||'Parts');
   table(pc,pr);
+  if($('ptaxOn').checked){doc.setFont('helvetica','italic');doc.setFontSize(7.5);doc.setTextColor(90);doc.text('Costs include the tax paid when the parts were bought.',M,y+9);doc.setTextColor(0);y+=12;}
 
   const lh=[...document.querySelectorAll('#labT thead th')].filter(t=>!t.classList.contains('noprint')).map(t=>t.textContent);
   const lc=[{h:'Task',w:0},{h:'Hours',w:70,a:'r'}];
@@ -3295,7 +3306,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 16';
+const APP_VER='11 Dec 2026, build 17';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
@@ -3464,11 +3475,11 @@ function ownerStatementByName(name){
   y+=36;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(40);
   doc.text(T('For: '+name),M,y+8);doc.text(T('As of '+new Date().toISOString().slice(0,10)),W-M,y+8,{align:'right'});
   y+=22;doc.setTextColor(0);head();
-  let gParts=0,gOther=0,gPaid=0;
+  let gParts=0,gOther=0,gPaid=0,anyTax=false;
   const money2=n=>'$'+(Math.round(n*100)/100).toFixed(2);
   docs.forEach(d=>{
     const rows=(d.parts||[]).map(r=>{
-      const legacy=!d.logv,c=(legacy&&(parseFloat(r[5])||0)>0)?parseFloat(r[5]):(parseFloat(r[2])||0),q=parseFloat(r[1])||0;
+      const c=(parseFloat(r[5])||0)>0?parseFloat(r[5]):(parseFloat(r[2])||0),q=parseFloat(r[1])||0;if(d.ptaxOn)anyTax=true;
       return {name:[r[3],r[0]].filter(Boolean).join('  '),store:r[6]||'',q,c,t:q*c,has:!!(String(r[0]||'').trim()||c>0)};
     }).filter(r=>r.has);
     const other=parseFloat(d.supplies)||0,paid=parseFloat(d.paid)||0;
@@ -3503,7 +3514,9 @@ function ownerStatementByName(name){
     if(r[2]==='big'){doc.setFillColor(230);doc.rect(tx0,ty,tw,h,'FD');}
     doc.setFont('helvetica',r[2]?'bold':'normal');doc.setFontSize(r[2]==='big'?12:r[2]==='b'?10.5:9.5);doc.setTextColor(0);
     doc.text(T(r[0]),tx0+7,ty+h/2+3.5);doc.text(T(r[1]),tx0+tw-7,ty+h/2+3.5,{align:'right'});ty+=h;});
-  y+=totH+22;ensure(40);
+  y+=totH+14;
+  if(anyTax){ensure(24);doc.setFont('helvetica','italic');doc.setFontSize(7.5);doc.setTextColor(90);doc.text('Costs include the tax paid when the parts were bought.',W-M,y,{align:'right'});doc.setTextColor(0);y+=10;}
+  y+=8;ensure(40);
   const note=($('logNote').value||'').trim()||'I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts.';
   const nl=lines(note,CW-20,8,'italic');doc.setFont('helvetica','italic');doc.setFontSize(8);doc.setTextColor(90);doc.text(nl,W/2,y,{align:'center'});
   const n=doc.getNumberOfPages();
@@ -3515,12 +3528,12 @@ function ownerStatement(i){const o=sumRows[i];if(o)ownerStatementByName(o.q||o.l
 function updJobSubs(){
   JOBSEL.forEach(s=>document.querySelectorAll(s+' tbody tr.jobrow').forEach(h=>{
     let t=0,n=h.nextElementSibling;
-    while(n&&!n.classList.contains('jobrow')){const q=n.querySelector('.qty'),p=n.querySelector('.num');if(q&&p)t+=s==='#labT'?(parseFloat(q.value)||0):(parseFloat(q.value)||0)*(parseFloat(p.value)||0);n=n.nextElementSibling;}
+    while(n&&!n.classList.contains('jobrow')){const q=n.querySelector('.qty'),p=n.querySelector('.num');if(q&&p)t+=s==='#labT'?(parseFloat(q.value)||0):(parseFloat(q.value)||0)*(parseFloat(p.value)||0)*ptaxF();n=n.nextElementSibling;}
     const el=h.querySelector('.jobsub');if(el)el.textContent=s==='#labT'?((Math.round(t*100)/100)+' h'):money(t);
   }));
   document.querySelectorAll('#partsT tbody tr.storerow').forEach(h=>{
     let t=0,n=h.nextElementSibling;
-    while(n&&!n.classList.contains('jobrow')&&!n.classList.contains('storerow')){const q=n.querySelector('.qty'),p=n.querySelector('.num');if(q&&p)t+=(parseFloat(q.value)||0)*(parseFloat(p.value)||0);n=n.nextElementSibling;}
+    while(n&&!n.classList.contains('jobrow')&&!n.classList.contains('storerow')){const q=n.querySelector('.qty'),p=n.querySelector('.num');if(q&&p)t+=(parseFloat(q.value)||0)*(parseFloat(p.value)||0)*ptaxF();n=n.nextElementSibling;}
     const el=h.querySelector('.storesub');if(el)el.textContent=money(t);
   });
 }
