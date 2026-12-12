@@ -3327,7 +3327,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 22';
+const APP_VER='11 Dec 2026, build 24';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
@@ -3609,7 +3609,7 @@ function storeMarks(){let i=0;const o=[];document.querySelectorAll('#partsT tbod
 function addStore(name){
   const tb=document.querySelector('#partsT tbody');
   const tr=document.createElement('tr');tr.className='storerow';
-  tr.innerHTML='<td class="storetd" colspan="9"><div class="storebar"><span class="storetag">🛒 Bought at</span><input class="storename" list="storeList" placeholder="Store name (applies to the parts below)" autocomplete="off" aria-label="Store name"><span class="storesub">$0.00</span><button type="button" class="sec addrow noprint storeadd" title="Add a part bought at this store">+ Part</button><button type="button" class="del noprint" tabindex="-1" title="Remove this store heading (the parts keep the store name)" aria-label="Remove store heading">×</button></div></td>';
+  tr.innerHTML='<td class="storetd" colspan="9"><div class="storebar"><button type="button" class="grip noprint" tabindex="-1" title="Drag to move this store and all the parts under it (or Alt+Up / Alt+Down)" aria-label="Drag to move store group">⠿</button><button type="button" class="grip noprint solo" data-solo="1" tabindex="-1" title="Drag only this heading. The parts stay where they are, and the heading takes the parts below it" aria-label="Drag heading only">⇅</button><span class="storetag">🛒 Bought at</span><input class="storename" list="storeList" placeholder="Store name (applies to the parts below)" autocomplete="off" aria-label="Store name"><span class="storesub">$0.00</span><button type="button" class="sec addrow noprint storeadd" title="Add a part bought at this store">+ Part</button><button type="button" class="del noprint" tabindex="-1" title="Remove this store heading (the parts keep the store name)" aria-label="Remove store heading">×</button></div></td>';
   tr.querySelector('.storename').value=name||'';
   tr.querySelector('.storeadd').addEventListener('click',()=>{
     const nr=addPart();let n=tr.nextElementSibling;
@@ -3645,6 +3645,13 @@ document.addEventListener('input',e=>{
   const tb=t.closest('tbody'),i=[...tb.querySelectorAll('tr.jobrow')].indexOf(t.closest('tr'));
   JOBSEL.forEach(s=>{const h=document.querySelectorAll(s+' tbody tr.jobrow')[i];if(h){const o=h.querySelector('.jobname');if(o&&o!==t)o.value=t.value;}});
 });
+function grpRows(r){
+  const isH=x=>x.classList.contains('storerow')||x.classList.contains('jobrow');
+  if(r.classList.contains('storerow')){const o=[r];let n=r.nextElementSibling;while(n&&!isH(n)){o.push(n);n=n.nextElementSibling;}return o;}
+  if(r.classList.contains('jobrow'))return [r];
+  let p=r.previousElementSibling;while(p&&!isH(p))p=p.previousElementSibling;
+  return p&&p.classList.contains('storerow')?grpRows(p):[r];
+}
 (function rowDrag(){
   let D=null;
   const clr=()=>{if(D)D.tb.querySelectorAll('.drop-above,.drop-below').forEach(r=>r.classList.remove('drop-above','drop-below'));};
@@ -3657,8 +3664,9 @@ document.addEventListener('input',e=>{
       const f=rows[0].getBoundingClientRect(),l=rows[rows.length-1].getBoundingClientRect();
       if(D.y<f.top)r=rows[0];else if(D.y>l.bottom)r=rows[rows.length-1];else return;
     }
-    if(r===D.tr)return;
+    if(r===D.tr||(D.blk&&D.blk.includes(r)))return;
     const b=r.getBoundingClientRect();D.pos=D.y<b.top+b.height/2?'above':'below';
+    if(D.blk){const g=grpRows(r);r=D.pos==='above'?g[0]:g[g.length-1];if(D.blk.includes(r))return;}
     D.tgt=r;r.classList.add(D.pos==='above'?'drop-above':'drop-below');
   };
   const loop=()=>{if(!D)return;if(D.y<100)window.scrollBy(0,-14);else if(D.y>innerHeight-80)window.scrollBy(0,14);upd();D.raf=requestAnimationFrame(loop);};
@@ -3666,21 +3674,40 @@ document.addEventListener('input',e=>{
     const g=e.target.closest&&e.target.closest('button.grip');if(!g||e.button>0)return;
     const tr=g.closest('tr'),tb=tr.parentElement;e.preventDefault();
     const gh=document.createElement('div');gh.className='dragghost noprint';
-    gh.textContent=((tr.querySelector('.d')||{}).value||'').trim()||'Line';document.body.appendChild(gh);
-    tr.classList.add('dragging');
-    D={tr,tb,gh,tgt:null,pos:'below',x:e.clientX,y:e.clientY,raf:0};
+    const blk=tr.classList.contains('storerow')&&!g.dataset.solo&&!e.shiftKey?grpRows(tr):null;
+    gh.textContent=blk?'\uD83D\uDED2 '+(((tr.querySelector('.storename')||{}).value||'').trim()||'Store')+' ('+(blk.length-1)+' line'+(blk.length===2?'':'s')+')':(tr.classList.contains('storerow')?'\uD83D\uDED2 '+(((tr.querySelector('.storename')||{}).value||'').trim()||'Store')+' (heading only)':(((tr.querySelector('.d')||{}).value||'').trim()||'Line'));document.body.appendChild(gh);
+    (blk||[tr]).forEach(x=>x.classList.add('dragging'));
+    D={tr,tb,gh,blk,tgt:null,pos:'below',x:e.clientX,y:e.clientY,raf:0};
     try{g.setPointerCapture(e.pointerId);}catch(_){}
     track(e);loop();
   });
   document.addEventListener('pointermove',e=>{if(D)track(e);});
   const end=e=>{
     if(!D)return;cancelAnimationFrame(D.raf);
-    const {tr,tgt,pos,tb,gh}=D;clr();tr.classList.remove('dragging');gh.remove();D=null;
-    if(e.type==='pointerup'&&tgt){tb.insertBefore(tr,pos==='above'?tgt:tgt.nextSibling);calc();autosave();}
+    const {tr,tgt,pos,tb,gh,blk}=D;clr();(blk||[tr]).forEach(x=>x.classList.remove('dragging'));gh.remove();D=null;
+    if(e.type==='pointerup'&&tgt){
+      if(blk){
+        if(pos==='above')blk.forEach(x=>tb.insertBefore(x,tgt));
+        else{let ref=tgt.nextSibling;while(ref&&blk.includes(ref))ref=ref.nextSibling;blk.forEach(x=>tb.insertBefore(x,ref));}
+      }else tb.insertBefore(tr,pos==='above'?tgt:tgt.nextSibling);
+      calc();autosave();
+    }
   };
   document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
   document.addEventListener('keydown',e=>{
     if(!e.altKey||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;
+    const sr=e.target.closest&&e.target.closest('#partsT tbody tr.storerow');
+    if(sr){
+      e.preventDefault();const tb=sr.parentElement,blk=e.shiftKey?[sr]:grpRows(sr);
+      if(e.shiftKey){
+        if(e.key==='ArrowUp'){const p=sr.previousElementSibling;if(p)tb.insertBefore(sr,p);}
+        else{const n=sr.nextElementSibling;if(n)tb.insertBefore(n,sr);}
+        e.target.focus();calc();autosave();return;
+      }
+      if(e.key==='ArrowUp'){const p=sr.previousElementSibling;if(p){const g=grpRows(p);blk.forEach(x=>tb.insertBefore(x,g[0]));}}
+      else{const n=blk[blk.length-1].nextElementSibling;if(n){const g=grpRows(n);const ref=g[g.length-1].nextSibling;blk.forEach(x=>tb.insertBefore(x,ref));}}
+      e.target.focus();calc();autosave();return;
+    }
     const tr=e.target.closest&&e.target.closest('#partsT tbody tr:not(.jobrow):not(.storerow),#labT tbody tr:not(.jobrow):not(.storerow)');if(!tr)return;
     e.preventDefault();const tb=tr.parentElement;
     if(e.key==='ArrowUp'){const p=tr.previousElementSibling;if(p)tb.insertBefore(tr,p);}
