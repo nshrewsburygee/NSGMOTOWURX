@@ -671,11 +671,10 @@
       </div>
       <h5 class="sub">Printed records</h5>
       <label>Name shown at the top</label>
-      <input id="logName" placeholder="Personal Maintenance Log" autocomplete="off">
+      <input id="logName" autocomplete="off">
       <label>Note printed at the bottom</label>
-      <textarea id="logNote" rows="3" placeholder="I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts."></textarea>
-      <button type="button" class="sec full" onclick="resetPrintText()">Reset both to the default wording</button>
-      <p class="hint">Change the name and note however you like. The note prints at the bottom of every record and parts statement. Leave a box empty to print nothing there.</p>
+      <textarea id="logNote" rows="3"></textarea>
+      <p class="hint">Change the name and note however you like. Whatever you type in the name box shows at the top, and the note prints at the bottom of every record and parts statement. Leave a box empty to print nothing there.</p>
       <div class="no-log">
         <input id="propName"><input id="defRate" type="number" value="0"><div id="payList"></div><input id="payNew"><input id="ccDef" type="number" value="2"><input id="hstNo">
       </div>
@@ -2321,18 +2320,12 @@ const MODES={
     ph1:'e.g. 123 Main St, Barrie ON',ph2:'',ph3:'Residential / Condo / Commercial',ph4:'',secS:'Work Done',phS:'What did you do?',
     secP:'Materials',addP:'+ Add material',row:'Material / item',lblParts:'Materials',tag:'PROPERTY MAINTENANCE • REPAIRS • UPKEEP',pn:false}
 };
-const DEF_LOGNAME='Personal Maintenance Log';
-const DEF_LOGNOTE='I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts.';
+const OLD_DEF_NOTE='I am helping a friend or neighbour and am not a repair business. No warranties, express or implied, are given on any work or parts.';
 function fillPrintDefaults(){
   const dn=$('logName'),dt=$('logNote');
-  if(LS.get('pref_logName',null)===null&&!dn.value.trim())dn.value=DEF_LOGNAME;
-  if(LS.get('pref_logNote',null)===null&&!dt.value.trim())dt.value=DEF_LOGNOTE;
+  if(dn.value.trim()==='Personal Maintenance Log'){dn.value='';LS.set('pref_logName','');}
+  if(dt.value.trim()===OLD_DEF_NOTE){dt.value='';LS.set('pref_logNote','');}
   setBrand();
-}
-function resetPrintText(){
-  $('logName').value=DEF_LOGNAME;$('logNote').value=DEF_LOGNOTE;
-  ['logName','logNote'].forEach(id=>$(id).dispatchEvent(new Event('input',{bubbles:true})));
-  setBrand();toast('✓ Back to the default wording');
 }
 function setBrand(){
   const name=($('logName').value||'').trim();
@@ -3364,7 +3357,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 32';
+const APP_VER='11 Dec 2026, build 33';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
