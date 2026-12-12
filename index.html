@@ -649,7 +649,7 @@
     <button class="sec icon" id="gearBtn" title="Settings" aria-label="Settings" onclick="toggleDrawer(true)">⚙</button>
   </div>
   <div class="actions">
-    <div class="grp nav"><button class="sec" onclick="openHistory()" title="Browse and search all saved entries">📒 All entries</button><button class="sec" onclick="newInvoice()" title="Start a blank entry. Set its stage (To do, In progress or Done) with the tracker at the top.">+ New entry</button></div>
+    <div class="grp nav"><button class="sec" onclick="openHistory()" title="Browse and search all saved entries">📒 All entries</button><button class="sec" onclick="newInvoice()" title="Start a blank entry. It begins as To do. Change its stage with the tracker at the top.">+ New entry</button></div>
     <div class="grp main"><button class="savebtn" onclick="saveRecord()" title="Save this entry (Ctrl+S)">Save</button><button class="good est-only" onclick="convertDoc('workorder')" title="To do becomes In progress">Start work</button><button class="good wo-only" onclick="convertDoc('invoice')" title="In progress entry becomes Done">Mark done</button><button class="sec inv-only" onclick="convertDoc('workorder')" title="Move this Done entry back to In progress">Reopen</button><details class="more"><summary>More ▾</summary><div class="morepanel"><button class="sec" onclick="this.closest('details').open=false;duplicateDoc()" title="Copy this entry into a new To do entry">Copy as a to-do</button><button class="sec" onclick="this.closest('details').open=false;clearForm()" title="Empty every field on this entry">Clear form</button></div></details></div>
     <div class="grp out"><button class="sec" onclick="savePDF()" title="Save this entry as a PDF">PDF</button><button class="sec" onclick="emailPDF()" title="Email this entry as a PDF">Email</button><button class="sec printbtn" onclick="printPDF()">Print</button></div>
   </div>
@@ -2555,8 +2555,9 @@ function refreshCustomers(){
 }
 
 function newInvoice(kind){
+  kind=kind||'estimate';
   const est=kind==='estimate';
-  if(!confirm('Start a new '+(est?'to-do':'entry')+'? Anything unsaved on this page will be cleared.'))return;
+  if(!confirm('Start a new entry? Anything unsaved on this page will be cleared.'))return;
   blankDoc(kind);
 }
 function draftHasContent(d){
@@ -3349,7 +3350,7 @@ function wrapOpen(name){
   window[name]=async function(...a){_pdfOpen++;document.body.classList.add('pdfOpen');
     try{return await f.apply(this,a);}finally{if(--_pdfOpen<=0){_pdfOpen=0;document.body.classList.remove('pdfOpen');}}};
 }
-const APP_VER='11 Dec 2026, build 29';
+const APP_VER='11 Dec 2026, build 30';
 async function reloadLatest(){
   try{const rs=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?await navigator.serviceWorker.getRegistrations():[];for(const r of rs)await r.unregister();}catch(e){}
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k);}}catch(e){}
